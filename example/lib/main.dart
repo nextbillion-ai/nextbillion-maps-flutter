@@ -22,7 +22,6 @@ import 'layer.dart';
 import 'line.dart';
 import 'local_style.dart';
 import 'map_style_switch.dart';
-import 'offline_regions.dart';
 import 'offline_navigation.dart';
 import 'regional_offline.dart';
 import 'page.dart';
@@ -45,7 +44,6 @@ final List<ExamplePage> _allPages = <ExamplePage>[
   const PlaceCirclePage(),
   const PlaceFillPage(),
   const ScrollingMapPage(),
-  const OfflineRegionsPage(),
   const RegionalOfflinePage(),
   const OfflineNavigationPage(),
   const AnnotationOrderPage(),

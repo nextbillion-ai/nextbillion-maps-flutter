@@ -1,11 +1,11 @@
-# Flutter plugin 4.0.0-beta.1 integration
+# Flutter Maps integration
 
-This plugin release uses iOS Maps 2.3.3 through Swift Package Manager (SPM) and
-Android Maps 3.3.1. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
+This branch uses iOS Maps 2.4.0 through Swift Package Manager (SPM) and
+Android Maps 3.4.0. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
 CocoaPods support and both Podspec files have been removed. Flutter 3.41+ is
 required because the package depends on the generated FlutterFramework SPM package
 (full builds are validated with Flutter 3.44). The Flutter iOS host must target
-iOS 13 or later; the native SDK/package deployment target remains 12.0. Android requires
+iOS 13 or later, which is also the Swift package's minimum. Android requires
 compileSdk 34 or later and minSdk 23; the plugin includes a Kotlin adapter for
 the native regional-offline coroutine APIs.
 
@@ -25,15 +25,29 @@ flutter pub get
 flutter build ios --simulator --debug
 ```
 
-Flutter registers the plugin's Swift package and the official native distribution,
-which is pinned to **2.3.3**. Run `flutter pub get` after changing dependencies so
-Flutter regenerates its plugin package metadata before building.
+Flutter registers the plugin's Swift package and the official
+`maps-ios-distribution` package, pinned to **2.4.0**. Run `flutter pub get`
+after changing dependencies so Flutter regenerates its plugin package metadata
+before building.
 
 For existing apps, remove any explicit `NextBillionMap` Pod override and migrate
 the map plugin to SPM. Other dependencies can continue using CocoaPods if needed.
 The example uses SPM for all its iOS plugins and has no Podfile, Pods build phases,
 Pods workspace references or Pods xcconfig includes. See the
 [changelog](../CHANGELOG.md) for the SDK upgrade notes.
+
+## Android installation
+
+The plugin resolves `ai.nextbillion:nb-maps-android:3.4.0` from Maven Central.
+Declare `mavenCentral()` in the Android host's repositories as shown in the
+[example's Gradle configuration](../example/android/build.gradle). Hosts that
+centralize repositories can add it under
+`dependencyResolutionManagement.repositories` in `settings.gradle`.
+
+```sh
+cd example
+flutter build apk --release --target-platform android-arm64
+```
 
 ## Tile servers
 
@@ -57,26 +71,20 @@ Regional Offline currently requires **TomTom**. MapTiler's reserved data-source
 ID does not imply offline support. Country coverage comes from the returned
 catalog rather than a fixed list in Dart.
 
-**Android 3.3.1 limitation:** once Regional Offline has been initialized, selecting
-Orbis throws `PlatformException(code: 'SDK_UPDATE_REQUIRED')` before changing the
-active server. The published native SDK throws internally on this transition
-and skips its refresh work. Orbis works when selected before Regional Offline
-initialization. Updating the native SDK with the refresh fix is required to
-remove this restriction; the Flutter adapter does not substitute TomTom offline
-data for Orbis.
+On Android the Flutter bridge returns `SDK_UPDATE_REQUIRED` when an app selects
+Orbis while Regional Offline configuration is pending or complete. Select Orbis
+before configuring Regional Offline.
 
 ## Regional package API
 
-This API is independent of the legacy `downloadOfflineRegion` API, which takes
-bounds, zoom limits and a style URL. Its local pack IDs are not CDN region IDs.
+Regional Offline uses IDs from the CDN catalog. Existing legacy pack IDs cannot
+be used with these APIs.
 
 ### Default storage and independent map loading
 
 Database locations are owned by the native SDK. The plugin does not set or expose
 a destination database path; applications do not need to create directories or
-configure a cache root. `mapsBaseUrl` only selects a network CDN. The `tilesDb`
-argument to legacy `installOfflineMapTiles` identifies the source to import, not
-where the SDK stores its database.
+configure a cache root. `mapsBaseUrl` selects a custom maps CDN.
 
 Build `NBMap` immediately. Regional Offline configuration, catalog requests and
 Preview preparation are separate asynchronous work: do not wrap the map in a
@@ -98,6 +106,23 @@ Verify frame timing and map resource loading on devices during initialization
 and downloads; background dispatch and widget tests alone do not establish
 absence of resource contention inside the SDK.
 
+### Country catalogs
+
+With `RegionalOffline.configure()`, the SDK discovers the data release and
+shared style resource version from the CDN's `latest.json`. iOS keeps the
+selected release for the running process. Android checks for updates when
+requesting the catalog and preserves the source of enqueued downloads.
+
+Automatic mode defaults to the United States catalog. Pass a full English
+country name for another catalog and use its returned region IDs for detail
+and download requests. The SDK associates each listed region with its source.
+The catalog can assign a different ID to the same geographic region in a new
+release. Use `listInstalledRegions()` to manage existing local installations.
+
+An explicit `mapsBaseUrl` selects a single custom maps directory. The native
+SDKs also support named catalog sources and an explicit ambient directory and
+version. The Flutter configuration currently exposes the maps directory.
+
 ```dart
 await NextBillion.initNextBillionWithTileServer(
   accessKey,
@@ -107,7 +132,7 @@ await RegionalOffline.configure();
 // Optional: configure(mapsBaseUrl: 'https://your-cdn.example/maps').
 // A different CDN after initialization requires restarting the app.
 
-final regions = await RegionalOffline.fetchRegionList(country: 'United States');
+final regions = await RegionalOffline.fetchRegionList(country: 'Australia');
 final installed = await RegionalOffline.listInstalledRegions();
 final detail = await RegionalOffline.fetchRegionDetail(regions.first.regionId);
 
@@ -115,9 +140,8 @@ await RegionalOffline.downloadRegion(regions.first.regionId);
 // Success here means accepted/enqueued, not fully downloaded.
 ```
 
-Countries use full English names, preserving case. Whitespace is trimmed; blank
-or omitted country fetches the full catalog. Byte counts and source timestamps
-are integers; timestamps are not converted to another unit by the plugin.
+Byte counts and source timestamps are integers. The plugin returns timestamps
+in the units supplied by the SDK.
 
 `queryRegions()` combines the online catalog, installed records and readiness.
 `loadOfflineDetail(regionId)` only reads local detail and can return null fields.
@@ -204,30 +228,15 @@ or becomes transparent. Updates preserve the existing source and layer.
 
 ## Legacy compatibility and authentication
 
-Android Maps 3.3.1 keeps Google Play Services Location optional. The Flutter
-plugin includes consumer R8 rules for its three optional task callback types;
+Android Maps 3.4.0 keeps Google Play Services Location optional. The
+SDK includes consumer R8 rules for its optional task callback types, and
 hosts without Google location continue to use the SDK's Android location fallback.
 
-iOS 2.3.3 restricts legacy offline-pack downloads to TomTom. Unsupported services
-now surface `UNSUPPORTED_TILE_SERVER`; switching away during a download reports
-the pause without deleting installed data. The old downloader replies to its
-method call once and sends subsequent updates on the event channel.
-
-`installOfflineMapTiles` imports a compatible SDK offline-pack database from a
-Flutter asset or absolute file path. It copies the input to a private writable
-temporary directory, then uses the native SDK's import/merge API. The SDK chooses
-the active database path and validates the input schema. Maps iOS 2.3.3 / Android
-3.3.1 merge APIs accept schema v6 matching the active library; they reject v5 and
-future versions rather than migrate the supplied library. Existing storage is not
-replaced and the supplied file is left intact. The Future completes after the SDK
-reports import success or failure. Temporary files are removed on completion or
-failure. Import already submitted to the SDK may finish after engine detachment,
-but its callback will not reply to the detached engine.
-
-Supply a closed, consistent database containing offline packs and their resources.
-This API does not restore a database containing only ambient cache entries, import
-arbitrary MBTiles, or install Regional Offline CDN tar packages. Imported metadata
-must follow the Flutter plugin's format to appear in its legacy region list.
+The new Android and iOS SDKs removed the legacy offline-pack APIs.
+`downloadOfflineRegion`, `getListOfRegions`, `updateOfflineRegionMetadata`,
+`deleteOfflineRegion`, `setOfflineTileCountLimit`, `mergeOfflineRegions` and
+`installOfflineMapTiles` return `LEGACY_OFFLINE_UNSUPPORTED`. Use
+`RegionalOffline` to manage downloaded catalog regions.
 
 Clear the dynamic API key header using
 `await NextBillion.setApiKeyHeaderName(null)` to restore query authentication.

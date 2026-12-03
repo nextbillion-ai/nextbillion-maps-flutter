@@ -4,11 +4,8 @@ import Nbmap
 import UIKit
 
 public class SwiftNbMapsFlutterPlugin: NSObject, FlutterPlugin {
-    private let ownerId = UUID()
     private var channels: [FlutterMethodChannel] = []
     private var regionalOffline: RegionalOfflineHandler?
-    private var downloadChannels: [UUID: OfflineChannelHandler] = [:]
-    private var pendingResults: [UUID: FlutterResult] = [:]
     private var closed = false
 
     public static func register(with registrar: FlutterPluginRegistrar) {
@@ -139,10 +136,8 @@ public class SwiftNbMapsFlutterPlugin: NSObject, FlutterPlugin {
             }
         }
 
-        let ownerId = self.ownerId
-        channel.setMethodCallHandler { [weak self] methodCall, originalResult in
+        channel.setMethodCallHandler { [weak self] methodCall, result in
             guard let self = self, !self.closed else { return }
-            let result = self.guardedResult(originalResult)
             switch methodCall.method {
             case "setHttpHeaders":
                 guard let arguments = methodCall.arguments as? [String: Any],
@@ -159,72 +154,14 @@ public class SwiftNbMapsFlutterPlugin: NSObject, FlutterPlugin {
                 sessionConfig.httpAdditionalHeaders = headers // your headers here
                 NGLNetworkConfiguration.sharedManager.sessionConfiguration = sessionConfig
                 result(nil)
-            case "installOfflineMapTiles":
-                guard let arguments = methodCall.arguments as? [String: String],
-                      let tilesdb = arguments["tilesdb"], !tilesdb.isEmpty else {
-                    result(FlutterError(code: "INVALID_ARGUMENT", message: "tilesdb is required", details: nil))
-                    return
-                }
-                do {
-                    try self.installOfflineMapTiles(registrar: registrar, tilesdb: tilesdb, result: result)
-                } catch {
-                    result(FlutterError(code: "INSTALL_OFFLINE_TILES", message: error.localizedDescription, details: nil))
-                }
-            case "downloadOfflineRegion":
-                // Get download region arguments from caller
-                guard let args = methodCall.arguments as? [String: Any],
-                      let definitionDictionary = args["definition"] as? [String: Any],
-                      let metadata = args["metadata"] as? [String: Any],
-                      let defintion = OfflineRegionDefinition.fromDictionary(definitionDictionary),
-                      let channelName = args["channelName"] as? String
-                else {
-                    print(
-                        "downloadOfflineRegion unexpected arguments: \(String(describing: methodCall.arguments))"
-                    )
-                    result(FlutterError(code: "INVALID_ARGUMENT", message: "Invalid offline region arguments", details: nil))
-                    return
-                }
-                // Prepare channel
-                let channelHandler = OfflineChannelHandler(
-                    messenger: registrar.messenger(),
-                    channelName: channelName,
-                    enabled: args["observe"] as? Bool ?? true
-                )
-                if args["observe"] as? Bool != false {
-                    let id = UUID()
-                    self.downloadChannels[id] = channelHandler
-                    channelHandler.onDisposed = { [weak self] in self?.downloadChannels.removeValue(forKey: id) }
-                }
-                OfflineManagerUtils.downloadRegion(
-                    definition: defintion,
-                    metadata: metadata,
-                    result: result,
-                    ownerId: ownerId,
-                    channelHandler: channelHandler
-                )
-            case "setOfflineTileCountLimit":
-                guard let arguments = methodCall.arguments as? [String: Any],
-                      let limit = arguments["limit"] as? UInt64
-                else {
-                    result(FlutterError(
-                        code: "SetOfflineTileCountLimitError",
-                        message: "could not decode arguments",
-                        details: nil
-                    ))
-                    return
-                }
-                OfflineManagerUtils.setOfflineTileCountLimit(result: result, maximumCount: limit)
-            case "getListOfRegions":
-                // Note: this does not download anything from internet, it only fetches data drom database
-                OfflineManagerUtils.regionsList(result: result)
-            case "deleteOfflineRegion":
-                guard let args = methodCall.arguments as? [String: Any],
-                      let id = args["id"] as? Int
-                else {
-                    result(nil)
-                    return
-                }
-                OfflineManagerUtils.deleteRegion(result: result, id: id)
+            case "installOfflineMapTiles", "mergeOfflineRegions", "setOfflineTileCountLimit",
+                 "downloadOfflineRegion", "getListOfRegions", "updateOfflineRegionMetadata",
+                 "deleteOfflineRegion":
+                result(FlutterError(
+                    code: "LEGACY_OFFLINE_UNSUPPORTED",
+                    message: "The iOS Maps SDK removed legacy offline packs. Use RegionalOffline for catalog-based downloads.",
+                    details: nil
+                ))
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -233,70 +170,9 @@ public class SwiftNbMapsFlutterPlugin: NSObject, FlutterPlugin {
 
     public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
         closed = true
-        pendingResults.removeAll()
         regionalOffline?.dispose()
         regionalOffline = nil
-        OfflineManagerUtils.releaseDownloaders(ownerId: ownerId)
-        let pendingChannels = Array(downloadChannels.values)
-        pendingChannels.forEach { $0.dispose() }
-        downloadChannels.removeAll()
         channels.forEach { $0.setMethodCallHandler(nil) }
         channels.removeAll()
-    }
-
-    private func guardedResult(_ original: @escaping FlutterResult) -> FlutterResult {
-        let id = UUID()
-        pendingResults[id] = original
-        return { [weak self] value in
-            let deliver = { [weak self] in
-                guard let self = self, !self.closed,
-                      let reply = self.pendingResults.removeValue(forKey: id) else { return }
-                reply(value)
-            }
-            if Thread.isMainThread { deliver() }
-            else { DispatchQueue.main.async(execute: deliver) }
-        }
-    }
-
-    private func installOfflineMapTiles(registrar: FlutterPluginRegistrar, tilesdb: String,
-                                        result: @escaping FlutterResult) throws {
-        guard let path = Self.getTilesDbPath(registrar: registrar, tilesdb: tilesdb),
-              FileManager.default.fileExists(atPath: path) else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("nbmap_import_" + UUID().uuidString)
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            do {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                let database = directory.appendingPathComponent("cache.db")
-                try FileManager.default.copyItem(atPath: path, toPath: database.path)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self, !self.closed else {
-                        try? FileManager.default.removeItem(at: directory)
-                        return
-                    }
-                    // The SDK owns the default active path and validates merge
-                    // compatibility (2.3.2 accepts v6, not v5 input databases).
-                    NGLOfflineStorage.shared.addContents(of: database) { _, _, error in
-                        try? FileManager.default.removeItem(at: directory)
-                        result(error.map { FlutterError(code: "INSTALL_OFFLINE_TILES",
-                            message: $0.localizedDescription, details: nil) })
-                    }
-                }
-            } catch {
-                try? FileManager.default.removeItem(at: directory)
-                result(FlutterError(code: "INSTALL_OFFLINE_TILES", message: error.localizedDescription, details: nil))
-            }
-        }
-    }
-
-    private static func getTilesDbPath(registrar: FlutterPluginRegistrar,
-                                       tilesdb: String) -> String? {
-        if tilesdb.starts(with: "/") {
-            return tilesdb
-        } else {
-            let key = registrar.lookupKey(forAsset: tilesdb)
-            return Bundle.main.path(forResource: key, ofType: nil)
-        }
     }
 }

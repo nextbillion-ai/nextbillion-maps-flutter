@@ -1,3 +1,19 @@
+## v4.0.0
+
+- Upgrade Android Maps to 3.4.0 from Maven Central.
+- Upgrade iOS Maps to 2.4.0 through `maps-ios-distribution`.
+- Add catalog-based Regional Offline downloads, installed-region management, and offline map rendering on Android and iOS.
+- **Breaking:** Legacy offline-pack downloads and database imports return `LEGACY_OFFLINE_UNSUPPORTED`. Use `RegionalOffline` to download regions from the catalog.
+- **Breaking:** Remove `NextbillionMapController.setStyleString()`. Use `setStyleType()` for predefined styles and `NBMap.styleString` for custom styles.
+- **Breaking (iOS):** Require Swift Package Manager and iOS 13 or later. Flutter 3.41 or later is required.
+
+## v4.0.0-beta.2
+
+- Upgrade iOS Maps to 2.4.0-beta.4 and Android Maps to 3.4.0-SNAPSHOT.
+- Resolve the Android Snapshot from the NextBillion Artifact Registry.
+- Retain the Orbis switch guard after Regional Offline setup because Android 3.4.0-SNAPSHOT still has an asynchronous tile-sync crash. Use the SDK's optional Google Location R8 rules.
+- Use the native automatic offline release discovery path and look up regions in their country catalog before requesting details or downloads.
+
 ## v4.0.0-beta.1, Nov 04, 2026
 
 First beta of the upcoming 4.0.0 release, including the breaking API and iOS SPM changes below.
