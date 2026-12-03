@@ -454,7 +454,7 @@ class OfflineNavigationState extends State<OfflineNavigationView> {
   }
 
   Map<String, Object?> get report => {
-        'sdk': {'ios': '2.4.0-beta.4', 'android': '3.4.0-SNAPSHOT'},
+        'sdk': {'ios': '2.4.0', 'android': '3.4.0'},
         'configured': configured,
         'styleLoads': styleLoads,
         'routeReady': routeReady,

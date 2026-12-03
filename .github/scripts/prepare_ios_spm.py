@@ -23,13 +23,12 @@ def main():
     args = parser.parse_args()
     repository = Path(__file__).resolve().parents[2]
     source = (repository / "ios/nb_maps_flutter/Package.swift").read_text()
-    url = "https://github.com/nextbillion-ai/maps-native-distribution"
     pin = re.search(
-        rf'url:\s*"{re.escape(url)}",\s*exact:\s*"([^"]+)"', source
+        r'url:\s*"([^"]+)",\s*exact:\s*"([^"]+)"', source
     )
     if pin is None:
         parser.error("Cannot find the exact native Maps SDK pin in Package.swift")
-    version = pin.group(1)
+    url, version = pin.groups()
     print(f"Resolving native Maps SDK {version} before Flutter", flush=True)
     with tempfile.TemporaryDirectory(
         prefix="nbmaps-spm-", dir=os.environ.get("RUNNER_TEMP")

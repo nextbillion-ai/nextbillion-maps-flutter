@@ -40,7 +40,7 @@ void main() {
     final results = <Map<String, Object?>>[];
     final images = <String, String>{};
     binding.reportData = {
-      'sdk': {'ios': '2.4.0-beta.4'},
+      'sdk': {'ios': '2.4.0'},
       'platform': Platform.operatingSystem,
       'requiresCompletion': true,
       'completed': false,

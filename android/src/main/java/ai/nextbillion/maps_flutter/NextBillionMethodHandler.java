@@ -147,13 +147,13 @@ public class NextBillionMethodHandler implements MethodChannel.MethodCallHandler
         }
     }
 
-    // The 3.4.0 Snapshot still reads the active data source in a queued tile-sync callback.
-    // Switching to Orbis after offline initialization can throw on the main thread.
+    // The SDK reads the active data source in queued tile-sync callbacks.
+    // Keep the provider stable while Regional Offline is configured or configuring.
     static boolean canSelectServer(NGLWellKnownTileServer server, MethodChannel.Result result) {
         if (server == NGLWellKnownTileServer.NGLTomTomOrbis &&
             (RegionalOffline.isInitialized() || RegionalOfflineHandler.isConfiguring())) {
             result.error("SDK_UPDATE_REQUIRED",
-                "Android Maps 3.4.0-SNAPSHOT cannot safely select Orbis during or after Regional Offline initialization. " +
+                "Android Maps cannot safely select Orbis during or after Regional Offline initialization. " +
                 "Select Orbis before configuring Regional Offline.", null);
             return false;
         }

@@ -1,11 +1,11 @@
-# Flutter plugin 4.0.0-beta.2 integration
+# Flutter Maps integration
 
-This plugin release uses iOS Maps 2.4.0-beta.4 through Swift Package Manager (SPM) and
-Android Maps 3.4.0-SNAPSHOT. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
+This branch uses iOS Maps 2.4.0 through Swift Package Manager (SPM) and
+Android Maps 3.4.0. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
 CocoaPods support and both Podspec files have been removed. Flutter 3.41+ is
 required because the package depends on the generated FlutterFramework SPM package
 (full builds are validated with Flutter 3.44). The Flutter iOS host must target
-iOS 13 or later; the native SDK/package deployment target remains 12.0. Android requires
+iOS 13 or later, which is also the Swift package's minimum. Android requires
 compileSdk 34 or later and minSdk 23; the plugin includes a Kotlin adapter for
 the native regional-offline coroutine APIs.
 
@@ -25,13 +25,10 @@ flutter pub get
 flutter build ios --simulator --debug
 ```
 
-Flutter registers the plugin's Swift package and the official native distribution,
-which is pinned to **2.4.0-beta.4**. Run `flutter pub get` after changing dependencies so
-Flutter regenerates its plugin package metadata before building.
-
-The XCFramework published at this tag reports `2.4.1` for both
-`CFBundleShortVersionString` and `CFBundleVersion`. Use the resolved package
-tag and the checksum in the distribution manifest to identify this build.
+Flutter registers the plugin's Swift package and the official
+`maps-ios-distribution` package, pinned to **2.4.0**. Run `flutter pub get`
+after changing dependencies so Flutter regenerates its plugin package metadata
+before building.
 
 For existing apps, remove any explicit `NextBillionMap` Pod override and migrate
 the map plugin to SPM. Other dependencies can continue using CocoaPods if needed.
@@ -39,37 +36,18 @@ The example uses SPM for all its iOS plugins and has no Podfile, Pods build phas
 Pods workspace references or Pods xcconfig includes. See the
 [changelog](../CHANGELOG.md) for the SDK upgrade notes.
 
-## Android Snapshot installation
+## Android installation
 
-Configure the Android host's repositories to resolve
-`ai.nextbillion:nb-maps-android:3.4.0-SNAPSHOT` from the NextBillion Artifact
-Registry. The [example's Gradle configuration](../example/android/build.gradle)
-shows the Artifact Registry plugin and a repository restricted to this dependency.
-For hosts that declare repositories in `settings.gradle`, configure the
-repository in `dependencyResolutionManagement.repositories` instead.
-
-This follows `navigation-app-android` by using the Artifact Registry plugin's
-Application Default Credentials (ADC). For a service account with read access
-to `mobile-snapshot-maven`, export its JSON key file path before building.
-The `roles/artifactregistry.reader` role provides the required repository access.
+The plugin resolves `ai.nextbillion:nb-maps-android:3.4.0` from Maven Central.
+Declare `mavenCentral()` in the Android host's repositories as shown in the
+[example's Gradle configuration](../example/android/build.gradle). Hosts that
+centralize repositories can add it under
+`dependencyResolutionManagement.repositories` in `settings.gradle`.
 
 ```sh
-export GOOGLE_APPLICATION_CREDENTIALS="/absolute/path/to/service-account.json"
 cd example
 flutter build apk --release --target-platform android-arm64
 ```
-
-For local user credentials, run `gcloud auth application-default login`. The
-Gradle plugin also discovers these credentials automatically. See the
-[Artifact Registry authentication guide](https://cloud.google.com/artifact-registry/docs/java/authentication).
-
-For this repository's GitHub Actions checks, set the repository or organization
-Actions secret `GOOGLE_CREDENTIALS` to the service account's JSON key contents.
-Grant this repository access to the secret when using an organization secret.
-`google-github-actions/auth` creates the temporary ADC file and exports
-`GOOGLE_APPLICATION_CREDENTIALS` for the Gradle build. Normal branch builds and
-same-repository pull requests require this secret. Fork pull requests report
-that the Android native checks are skipped.
 
 ## Tile servers
 
@@ -93,23 +71,20 @@ Regional Offline currently requires **TomTom**. MapTiler's reserved data-source
 ID does not imply offline support. Country coverage comes from the returned
 catalog rather than a fixed list in Dart.
 
-Android Maps 3.4.0-SNAPSHOT still has an asynchronous tile-sync crash when Orbis
-is selected after Regional Offline initialization. The Flutter bridge returns
-`SDK_UPDATE_REQUIRED` before changing the provider while offline configuration
-is pending or complete. Select Orbis before configuring Regional Offline.
+On Android the Flutter bridge returns `SDK_UPDATE_REQUIRED` when an app selects
+Orbis while Regional Offline configuration is pending or complete. Select Orbis
+before configuring Regional Offline.
 
 ## Regional package API
 
-This API is independent of the legacy `downloadOfflineRegion` API, which takes
-bounds, zoom limits and a style URL. Its local pack IDs are not CDN region IDs.
+Regional Offline uses IDs from the CDN catalog. Existing legacy pack IDs cannot
+be used with these APIs.
 
 ### Default storage and independent map loading
 
 Database locations are owned by the native SDK. The plugin does not set or expose
 a destination database path; applications do not need to create directories or
-configure a cache root. `mapsBaseUrl` selects a custom maps CDN. The `tilesDb`
-argument to legacy `installOfflineMapTiles` identifies the source to import, not
-where the SDK stores its database.
+configure a cache root. `mapsBaseUrl` selects a custom maps CDN.
 
 Build `NBMap` immediately. Regional Offline configuration, catalog requests and
 Preview preparation are separate asynchronous work: do not wrap the map in a
@@ -253,29 +228,15 @@ or becomes transparent. Updates preserve the existing source and layer.
 
 ## Legacy compatibility and authentication
 
-Android Maps 3.4.0-SNAPSHOT keeps Google Play Services Location optional. The
+Android Maps 3.4.0 keeps Google Play Services Location optional. The
 SDK includes consumer R8 rules for its optional task callback types, and
 hosts without Google location continue to use the SDK's Android location fallback.
 
-iOS restricts legacy offline-pack downloads to TomTom. Unsupported services
-now surface `UNSUPPORTED_TILE_SERVER`; switching away during a download reports
-the pause without deleting installed data. The old downloader replies to its
-method call once and sends subsequent updates on the event channel.
-
-`installOfflineMapTiles` imports a compatible SDK offline-pack database from a
-Flutter asset or absolute file path. It copies the input to a private writable
-temporary directory, then uses the native SDK's import/merge API. The SDK chooses
-the active database path and requires schema v6, matching the active library.
-The import merges into existing storage and leaves the supplied file intact.
-The Future completes after the SDK reports import success or failure. Temporary
-files are removed on completion or failure. Import already submitted to the SDK
-may finish after engine detachment, but its callback will not reply to the
-detached engine.
-
-Supply a closed, consistent database containing offline packs and their resources.
-This API does not restore a database containing only ambient cache entries, import
-arbitrary MBTiles, or install Regional Offline CDN tar packages. Imported metadata
-must follow the Flutter plugin's format to appear in its legacy region list.
+The new Android and iOS SDKs removed the legacy offline-pack APIs.
+`downloadOfflineRegion`, `getListOfRegions`, `updateOfflineRegionMetadata`,
+`deleteOfflineRegion`, `setOfflineTileCountLimit`, `mergeOfflineRegions` and
+`installOfflineMapTiles` return `LEGACY_OFFLINE_UNSUPPORTED`. Use
+`RegionalOffline` to manage downloaded catalog regions.
 
 Clear the dynamic API key header using
 `await NextBillion.setApiKeyHeaderName(null)` to restore query authentication.

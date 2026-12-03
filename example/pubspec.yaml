@@ -31,9 +31,6 @@ flutter:
   uses-material-design: true
 
   assets:
-    - integration_test/fixtures/offline-import-android.db
-    - integration_test/fixtures/offline-import-ios.db
-    - integration_test/fixtures/offline-import-v5.db
     - assets/fill/cat_silhouette_pattern.png
     - assets/fill-extrusion/indoor_3d_map.json
     - assets/symbols/custom-icon.png

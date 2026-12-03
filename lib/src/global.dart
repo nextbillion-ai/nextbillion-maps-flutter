@@ -10,15 +10,10 @@ void setTestingGlobalChannel(MethodChannel channel) {
   globalChannel = channel;
 }
 
-/// Imports a valid SDK offline database from an asset or absolute path.
+/// Formerly imported an SDK offline-pack database from an asset or path.
 ///
-/// The SDK merges offline packs and their resources into the active storage
-/// without replacing the live database. This does not restore an ambient-only
-/// cache. Completes after import; the supplied file is left intact. Supply a
-/// closed, consistent database exported from a compatible SDK.
-/// The native merge requires schema v6, matching the active library.
-/// [tilesDb] is the import source; the destination uses the SDK default storage.
-/// Import completion is independent of normal map creation and style loading.
+/// Returns `PlatformException(code: 'LEGACY_OFFLINE_UNSUPPORTED')`.
+/// Use [RegionalOffline] to download catalog-based offline packages.
 Future<void> installOfflineMapTiles(String tilesDb) async {
   await globalChannel.invokeMethod(
     'installOfflineMapTiles',
@@ -51,6 +46,7 @@ Future<void> setHttpHeaders(Map<String, String> headers) {
   );
 }
 
+/// Legacy pack merge. Returns `LEGACY_OFFLINE_UNSUPPORTED`.
 Future<List<OfflineRegion>> mergeOfflineRegions(
   String path, {
   String? accessToken,
@@ -71,6 +67,8 @@ Future<List<OfflineRegion>> mergeOfflineRegions(
       .toList();
 }
 
+/// Legacy pack list. Use [RegionalOffline.listInstalledRegions] for installed
+/// catalog regions.
 Future<List<OfflineRegion>> getListOfRegions({String? accessToken}) async {
   final regionsJson = await globalChannel.invokeMethod<String>(
         'getListOfRegions',
@@ -85,6 +83,7 @@ Future<List<OfflineRegion>> getListOfRegions({String? accessToken}) async {
       .toList();
 }
 
+/// Legacy metadata update. Returns `LEGACY_OFFLINE_UNSUPPORTED`.
 Future<OfflineRegion> updateOfflineRegionMetadata(
   int id,
   Map<String, dynamic> metadata, {
@@ -103,6 +102,7 @@ Future<OfflineRegion> updateOfflineRegionMetadata(
   return OfflineRegion.fromMap(json.decode(regionJson) as Map<String, dynamic>);
 }
 
+/// Legacy pack tile limit. Returns `LEGACY_OFFLINE_UNSUPPORTED`.
 Future<dynamic> setOfflineTileCountLimit(int limit, {String? accessToken}) =>
     globalChannel.invokeMethod(
       'setOfflineTileCountLimit',
@@ -112,6 +112,7 @@ Future<dynamic> setOfflineTileCountLimit(int limit, {String? accessToken}) =>
       },
     );
 
+/// Legacy pack deletion. Use [RegionalOffline.controlDownload] for catalog regions.
 Future<dynamic> deleteOfflineRegion(int id, {String? accessToken}) =>
     globalChannel.invokeMethod(
       'deleteOfflineRegion',
@@ -121,20 +122,11 @@ Future<dynamic> deleteOfflineRegion(int id, {String? accessToken}) =>
       },
     );
 
-/// Starts a legacy offline-pack download defined by bounds, zoom, and style.
+/// Formerly started an offline-pack download defined by bounds, zoom, and style.
 ///
-/// [definition] specifies the requested map coverage. [metadata] is an optional
-/// JSON-serializable application payload stored with the pack. [accessToken] is
-/// an optional legacy native token argument; initialize [NextBillion] normally.
-/// [onEvent], when supplied, receives progress, success, or error notifications.
-/// [eventChannelCreator] overrides event-channel creation for tests and should
-/// be omitted by applications.
-///
-/// The returned [OfflineRegion] identifies the accepted pack; it does not mean
-/// downloading has finished. Observe [onEvent] for completion. iOS requires
-/// TomTom for legacy downloads. These pack IDs are separate from the CDN region
-/// IDs used by [RegionalOffline]; use [RegionalOffline.downloadRegion] for
-/// catalog-based region downloads.
+/// Returns `PlatformException(code: 'LEGACY_OFFLINE_UNSUPPORTED')`.
+/// Use [RegionalOffline.fetchRegionList] and [RegionalOffline.downloadRegion]
+/// for catalog-based downloads.
 Future<OfflineRegion> downloadOfflineRegion(
   OfflineRegionDefinition definition, {
   Map<String, dynamic> metadata = const {},

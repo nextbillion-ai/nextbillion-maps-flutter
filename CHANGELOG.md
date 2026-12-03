@@ -1,3 +1,12 @@
+## v4.0.0
+
+- Upgrade Android Maps to 3.4.0 from Maven Central.
+- Upgrade iOS Maps to 2.4.0 through `maps-ios-distribution`.
+- Add catalog-based Regional Offline downloads, installed-region management, and offline map rendering on Android and iOS.
+- **Breaking:** Legacy offline-pack downloads and database imports return `LEGACY_OFFLINE_UNSUPPORTED`. Use `RegionalOffline` to download regions from the catalog.
+- **Breaking:** Remove `NextbillionMapController.setStyleString()`. Use `setStyleType()` for predefined styles and `NBMap.styleString` for custom styles.
+- **Breaking (iOS):** Require Swift Package Manager and iOS 13 or later. Flutter 3.41 or later is required.
+
 ## v4.0.0-beta.2
 
 - Upgrade iOS Maps to 2.4.0-beta.4 and Android Maps to 3.4.0-SNAPSHOT.
