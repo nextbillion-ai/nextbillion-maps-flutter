@@ -3,7 +3,7 @@
 
 ## Native SDK upgrade
 
-This branch uses iOS Maps 2.4.0 and Android Maps 3.4.1. See the
+Version 4.0.1 uses iOS Maps 2.4.0 and Android Maps 3.4.1. See the
 [integration guide](doc/regional-offline.md) for Orbis, Regional Offline,
 route trimming, and lifecycle handling.
 See the [changelog](CHANGELOG.md) for release changes.
@@ -31,7 +31,7 @@ This example replays preset coordinates; it does not calculate offline routes.
 Add the following dependency to your project pubspec.yaml file to use the NB Maps Flutter Plugin add the dependency to the pubspec.yaml:
 ```
 dependencies:
-  nb_maps_flutter: 4.0.0
+  nb_maps_flutter: 4.0.1
 ```
 
 ### iOS: Swift Package Manager (4.0.0-beta.1+)
