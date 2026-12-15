@@ -1,3 +1,8 @@
+## Unreleased
+
+- Upgrade Android Maps to 3.4.1.
+- Keep location layers above dynamic overlays across style and tile server changes on Android.
+
 ## v4.0.0
 
 - Upgrade Android Maps to 3.4.0 from Maven Central.

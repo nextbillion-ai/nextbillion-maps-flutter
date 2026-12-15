@@ -1,7 +1,7 @@
 # Flutter Maps integration
 
 This branch uses iOS Maps 2.4.0 through Swift Package Manager (SPM) and
-Android Maps 3.4.0. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
+Android Maps 3.4.1. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
 CocoaPods support and both Podspec files have been removed. Flutter 3.41+ is
 required because the package depends on the generated FlutterFramework SPM package
 (full builds are validated with Flutter 3.44). The Flutter iOS host must target
@@ -38,7 +38,7 @@ Pods workspace references or Pods xcconfig includes. See the
 
 ## Android installation
 
-The plugin resolves `ai.nextbillion:nb-maps-android:3.4.0` from Maven Central.
+The plugin resolves `ai.nextbillion:nb-maps-android:3.4.1` from Maven Central.
 Declare `mavenCentral()` in the Android host's repositories as shown in the
 [example's Gradle configuration](../example/android/build.gradle). Hosts that
 centralize repositories can add it under
@@ -61,6 +61,13 @@ await NextBillion.initNextBillionWithTileServer(
 TomTom, MapTiler and TomTom Orbis support online maps. Predefined style URIs
 (`tomtom://`, `maptiler://`, `orbis://`) can be passed to `styleString`. Use
 `NextBillion.predefinedStyles()` to obtain URLs for the active server.
+
+On Android, a global tile server change reloads registered maps using predefined
+styles. The switch result indicates acceptance. Wait for each map's
+`onStyleLoadedCallback` before recreating its sources and overlays. Style
+operations during a reload can return `STYLE_NOT_READY`. Inline styles and
+custom URLs are not automatically replaced. For cross-platform apps, select
+the tile server before creating the maps.
 
 On iOS, `styleString` accepts style URLs and local file/asset paths, but not
 inline JSON. Unsupported JSON is rejected with `UNSUPPORTED_STYLE_JSON`; write
@@ -228,7 +235,7 @@ or becomes transparent. Updates preserve the existing source and layer.
 
 ## Legacy compatibility and authentication
 
-Android Maps 3.4.0 keeps Google Play Services Location optional. The
+Android Maps 3.4.1 keeps Google Play Services Location optional. The
 SDK includes consumer R8 rules for its optional task callback types, and
 hosts without Google location continue to use the SDK's Android location fallback.
 

@@ -1753,15 +1753,11 @@ class NextbillionMapController extends ChangeNotifier {
 
   /// Selects a native tile server and applies its predefined style to this map.
   ///
-  /// Cross-provider switching on an existing MapView is outside the supported
-  /// scope of this release. iOS Maps 2.3.2 can retain the previous provider's
-  /// network configuration. This bridge is retained for compatibility; a true
-  /// result does not guarantee a cross-provider switch will load successfully.
-  /// Choose the provider before creating maps and use [setStyleType] thereafter.
-  ///
-  /// Both choices are passed as native enums; no style URL is needed. The server
-  /// setting is process-wide, while the style reload targets this controller.
-  /// Recreating a view alone does not guarantee the native resource pool resets.
+  /// The server setting is process-wide. Android also reloads other maps that
+  /// use predefined styles. Restore overlays in each map's style callback.
+  /// For portable behavior, select the provider before creating maps and use
+  /// [setStyleType] for theme changes. On iOS, a new map view may reuse
+  /// resources from the previous provider.
   ///
   /// Returns true when the native SDK accepts the request, or false if disposed.
   /// Wait for [onStyleLoadedCallback] before adding style layers or annotations;

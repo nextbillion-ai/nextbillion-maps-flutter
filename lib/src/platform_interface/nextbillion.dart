@@ -128,13 +128,12 @@ class NextBillion {
 
   /// Selects the process-wide native tile server using its enum.
   ///
-  /// This changes global configuration without reloading existing map styles.
-  /// Configure the provider before creating maps. Cross-provider changes on an
-  /// existing MapView are outside this release's supported scope, including the
-  /// compatibility bridge [NextbillionMapController.switchTileServer]. In iOS
-  /// Maps 2.3.2 a new view may also reuse resources from the previous provider;
-  /// use a fresh process when testing different providers.
-  /// Returns true when accepted, not when map resources finish loading.
+  /// On Android, the SDK reloads registered maps using predefined styles.
+  /// Wait for each map's style-loaded callback before restoring custom layers.
+  /// Maps with inline or custom styles keep their existing style.
+  /// For portable behavior, select the provider before creating maps. On iOS,
+  /// a new view may reuse resources from the previous provider.
+  /// A true result means the request was accepted. Loading is asynchronous.
   static Future<bool?> switchWellKnownTileServer(WellKnownTileServer server) async {
     final Map<String, dynamic> config = {"server": server.value};
     return await _nextBillionChannel.invokeMethod("nextbillion/switch_tile_server",config);

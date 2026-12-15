@@ -3,7 +3,7 @@
 
 ## Native SDK upgrade
 
-Version 4.0.0 uses iOS Maps 2.4.0 and Android Maps 3.4.0. See the
+This branch uses iOS Maps 2.4.0 and Android Maps 3.4.1. See the
 [integration guide](doc/regional-offline.md) for Orbis, Regional Offline,
 route trimming, and lifecycle handling.
 See the [changelog](CHANGELOG.md) for release changes.
@@ -505,10 +505,12 @@ Styles are `bright`, `night`, and `satellite`. Wait for
 does not construct preset style URLs. A callback alone does not confirm that
 every map resource finished loading.
 
-Changing services on an existing MapView is outside this release's supported
-scope. The global `NextBillion.switchWellKnownTileServer(...)` and controller
-`switchTileServer(...)` APIs remain for compatibility. Test each service in a
-fresh app process, selecting it before map creation.
+For portable behavior, choose the provider before creating maps. On Android,
+`NextBillion.switchWellKnownTileServer(...)` changes the process-wide provider
+and reloads registered maps using predefined styles. Recreate custom layers
+in each map's `onStyleLoadedCallback`. The controller's `switchTileServer(...)`
+also changes the process-wide provider. On iOS, test each provider in a fresh
+app process.
 
 On Android the Flutter bridge returns `SDK_UPDATE_REQUIRED` when an app selects
 Orbis during or after Regional Offline setup. Select Orbis before configuring
