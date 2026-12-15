@@ -1,7 +1,10 @@
-## Unreleased
+## v4.0.1
 
-- Upgrade Android Maps to 3.4.1.
-- Keep location layers above dynamic overlays across style and tile server changes on Android.
+- Upgrade the Android Maps SDK to 3.4.1.
+- Fix an Android crash when a style reload or tile server switch removes a layer referenced by the location indicator. The indicator now stays above dynamic overlays without retaining their layer IDs.
+- Notify each affected Android map once per loaded style after a global tile server change. Wait for that map's `onStyleLoadedCallback` before restoring custom layers.
+- Return `STYLE_NOT_READY` on Android when a style operation targets a map that is still loading its new style.
+- Apply `NBMap.styleType` on Android when no custom style is supplied. A nonempty `styleString` takes precedence.
 
 ## v4.0.0
 
