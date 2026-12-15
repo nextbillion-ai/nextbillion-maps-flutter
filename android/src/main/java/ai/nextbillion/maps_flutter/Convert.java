@@ -220,12 +220,10 @@ class Convert {
       sink.setCompassEnabled(toBoolean(compassEnabled));
     }
     final Object styleString = data.get("styleString");
-    if (styleString != null) {
-      sink.applyStyleConfiguration(toString(styleString));
-    }
-
     final Object styleType = data.get("styleType");
-    if (styleString != null) {
+    if (styleString != null && !toString(styleString).isEmpty()) {
+      sink.applyStyleConfiguration(toString(styleString));
+    } else if (styleType != null) {
       sink.setStyleType(toString(styleType));
     }
 

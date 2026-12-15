@@ -86,6 +86,7 @@ import ai.nextbillion.maps.style.sources.GeoJsonSource;
 import ai.nextbillion.maps.style.sources.ImageSource;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
@@ -95,6 +96,7 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.platform.PlatformView;
 
+import static ai.nextbillion.maps.location.LocationComponentConstants.SHADOW_LAYER;
 import static ai.nextbillion.maps.style.layers.Property.NONE;
 import static ai.nextbillion.maps.style.layers.Property.VISIBLE;
 import static ai.nextbillion.maps.style.layers.PropertyFactory.visibility;
@@ -147,37 +149,58 @@ final class NextbillionMapController
     private LocationComponent locationComponent = null;
     private LocationEngine locationEngine = null;
     private LocationEngineCallback<LocationEngineResult> locationEngineCallback = null;
-    //  private LocalizationPlugin localizationPlugin;
-    private Style style;
+    @Nullable private Style loadedStyle;
     private Feature draggedFeature;
     private AndroidGesturesManager androidGesturesManager;
     private LatLng dragOrigin;
     private LatLng dragPrevious;
     private LatLngBounds bounds = null;
-    private final MapView.OnDidFinishLoadingStyleListener styleLoadedListener = () -> {
-        if (!disposed && nextbillionMap != null) nextbillionMap.getStyle(this.onStyleLoadedCallback);
+    // Global tile server changes and offline recovery can replace a style outside this controller.
+    private final MapView.OnWillStartLoadingMapListener styleLoadingListener = () -> {
+        if (currentStyle() == null) invalidateStyle();
     };
-    Style.OnStyleLoaded onStyleLoadedCallback =
-            new Style.OnStyleLoaded() {
-                @Override
-                public void onStyleLoaded(@NonNull Style style) {
-                    if (disposed || NextbillionMapController.this.style == style) return;
-                    NextbillionMapController.this.style = style;
-                    addedFeaturesByLayer.clear();
-                    interactiveFeatureLayerIds.clear();
+    private final MapView.OnDidFinishLoadingStyleListener styleLoadedListener = () -> {
+        if (disposed || nextbillionMap == null) return;
+        Style current = nextbillionMap.getStyle();
+        if (current != null) onStyleLoaded(current);
+    };
 
-                    updateMyLocationEnabled();
+    private void invalidateStyle() {
+        loadedStyle = null;
+        addedFeaturesByLayer.clear();
+        interactiveFeatureLayerIds.clear();
+        stopDragging();
+    }
 
-                    if (null != bounds) {
-                        nextbillionMap.setLatLngBoundsForCameraTarget(bounds);
-                    }
+    @Nullable
+    private Style currentStyle() {
+        if (disposed || nextbillionMap == null || loadedStyle == null) return null;
+        return nextbillionMap.getStyle() == loadedStyle ? loadedStyle : null;
+    }
 
+    private static final class StyleNotReadyException extends IllegalStateException {
+        StyleNotReadyException() {
+            super("Wait for onStyleLoaded before accessing the current map style");
+        }
+    }
 
-//          localizationPlugin = new LocalizationPlugin(mapView, nextbillionMap, style);
+    @NonNull
+    private Style requireStyle() {
+        Style current = currentStyle();
+        if (current == null) throw new StyleNotReadyException();
+        return current;
+    }
 
-                    methodChannel.invokeMethod("map#onStyleLoaded", null);
-                }
-            };
+    private void onStyleLoaded(@NonNull Style style) {
+        // A setStyle callback and the MapView listener can both report the same style.
+        if (disposed || nextbillionMap == null || style == loadedStyle
+                || style != nextbillionMap.getStyle()) return;
+        invalidateStyle();
+        loadedStyle = style;
+        updateMyLocationEnabled();
+        if (bounds != null) nextbillionMap.setLatLngBoundsForCameraTarget(bounds);
+        methodChannel.invokeMethod("map#onStyleLoaded", null);
+    }
 
     NextbillionMapController(
             int id,
@@ -264,12 +287,14 @@ final class NextbillionMapController
                 (id) -> {
                     DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
                     final Bitmap bitmap = getScaledImage(id, displayMetrics.density);
-                    if (bitmap != null) {
-                        nextbillionMap.getStyle().addImage(id, bitmap);
+                    Style current = currentStyle();
+                    if (bitmap != null && current != null) {
+                        current.addImage(id, bitmap);
                     }
                 });
 
         mapView.addOnDidBecomeIdleListener(this);
+        mapView.addOnWillStartLoadingMapListener(styleLoadingListener);
         mapView.addOnDidFinishLoadingStyleListener(styleLoadedListener);
         nextbillionMap.addOnMapClickListener(this);
         nextbillionMap.addOnMapLongClickListener(this);
@@ -278,15 +303,12 @@ final class NextbillionMapController
     }
 
     void initializeMapStyle() {
-        // clear old layer id from the location Component
-        clearLocationComponentLayer();
-
         if (styleStringInitial != null && !styleStringInitial.isEmpty()) {
             updateStyleWithUrl(styleStringInitial);
         } else if (styleType != null && !styleType.isEmpty()) {
             updateStyleWithType(styleType);
         } else {
-            nextbillionMap.getStyle(onStyleLoadedCallback);
+            nextbillionMap.getStyle(this::onStyleLoaded);
         }
     }
 
@@ -296,11 +318,11 @@ final class NextbillionMapController
         }
         // Check if json, url, absolute path or asset path:
         if (styleUrl.startsWith("{") || styleUrl.startsWith("[")) {
-            nextbillionMap.setStyle(new Style.Builder().fromJson(styleUrl), onStyleLoadedCallback);
+            nextbillionMap.setStyle(new Style.Builder().fromJson(styleUrl), this::onStyleLoaded);
         } else if (styleUrl.startsWith("/")) {
             // Absolute path
             nextbillionMap.setStyle(
-                    new Style.Builder().fromUri("file://" + styleUrl), onStyleLoadedCallback);
+                    new Style.Builder().fromUri("file://" + styleUrl), this::onStyleLoaded);
         } else if (!styleUrl.startsWith("http://")
                 && !styleUrl.startsWith("https://")
                 && !styleUrl.startsWith("file://")
@@ -310,9 +332,9 @@ final class NextbillionMapController
                 && !styleUrl.startsWith("nbmaps://")) {
             // We are assuming that the style will be loaded from an asset here.
             String key = flutterAssets.getAssetFilePathByName(styleUrl);
-            nextbillionMap.setStyle(new Style.Builder().fromUri("asset://" + key), onStyleLoadedCallback);
+            nextbillionMap.setStyle(new Style.Builder().fromUri("asset://" + key), this::onStyleLoaded);
         } else {
-            nextbillionMap.setStyle(styleUrl,onStyleLoadedCallback);
+            nextbillionMap.setStyle(styleUrl, this::onStyleLoaded);
         }
     }
 
@@ -324,20 +346,18 @@ final class NextbillionMapController
         if (nextbillionMap == null) {
             return;
         }
-        // clear old layer id from the location Component
-        clearLocationComponentLayer();
         if (styleType.equals("bright")) {
-            nextbillionMap.setStyle(MapView.MAP_TYPE_NORMAL,onStyleLoadedCallback);
+            nextbillionMap.setStyle(MapView.MAP_TYPE_NORMAL, this::onStyleLoaded);
             return;
         }
 
         if (styleType.equals("night")) {
-            nextbillionMap.setStyle(MapView.MAP_TYPE_NIGHT,onStyleLoadedCallback);
+            nextbillionMap.setStyle(MapView.MAP_TYPE_NIGHT, this::onStyleLoaded);
             return;
         }
 
         if (styleType.equals("satellite")) {
-            nextbillionMap.setStyle(MapView.MAP_TYPE_SATELLITE,onStyleLoadedCallback);
+            nextbillionMap.setStyle(MapView.MAP_TYPE_SATELLITE, this::onStyleLoaded);
         }
     }
 
@@ -345,19 +365,17 @@ final class NextbillionMapController
     @Override
     public void applyStyleConfiguration(String styleString) {
         styleStringInitial = styleString;
-        clearLocationComponentLayer();
         updateStyleWithUrl(styleString);
     }
 
     @Override
     public void setStyleType(String styleType) {
         this.styleType = styleType;
+        styleStringInitial = null;
         if (nextbillionMap == null) {
             return;
         }
-        clearLocationComponentLayer();
         updateStyleWithType(styleType);
-
     }
 
     @SuppressWarnings({"MissingPermission"})
@@ -378,60 +396,25 @@ final class NextbillionMapController
         }
     }
 
-    private void updateLocationComponentLayer() {
-        if (locationComponent != null && locationComponentRequiresUpdate()) {
-            locationComponent.applyStyle(buildLocationComponentOptions(style));
-        }
-    }
-
-    private void clearLocationComponentLayer() {
-        if (locationComponent != null) {
-            locationComponent.applyStyle(buildLocationComponentOptions(null));
-        }
-    }
-
-    String getLastLayerOnStyle(Style style) {
-        if (style != null) {
-            final List<Layer> layers = style.getLayers();
-
-            if (layers.size() > 0) {
-                return layers.get(layers.size() - 1).getId();
-            }
-        }
-        return null;
-    }
-
-    boolean locationComponentRequiresUpdate() {
-        final String lastLayerId = getLastLayerOnStyle(style);
-        return lastLayerId != null && !lastLayerId.equals("nbmap-location-bearing-layer");
-    }
-
     private LocationComponentActivationOptions buildLocationActivationOptions(Style style) {
-
-        final LocationComponentOptions.Builder optionsBuilder =
-                LocationComponentOptions.builder(context);
-        optionsBuilder.trackingGesturesManagement(true);
-
-        final String lastLayerId = getLastLayerOnStyle(style);
-        if (lastLayerId != null) {
-            optionsBuilder.layerAbove(lastLayerId);
-        }
-
-        return LocationComponentActivationOptions
-                .builder(context, style)
-                .locationComponentOptions(optionsBuilder.build()).build();
+        // Options survive style reloads. Never store an app-owned layer ID in them.
+        LocationComponentOptions options = LocationComponentOptions.builder(context)
+                .trackingGesturesManagement(true)
+                .build();
+        return LocationComponentActivationOptions.builder(context, style)
+                .locationComponentOptions(options).build();
     }
 
-    private LocationComponentOptions buildLocationComponentOptions(Style style) {
-        final LocationComponentOptions.Builder optionsBuilder =
-                LocationComponentOptions.builder(context);
-        optionsBuilder.trackingGesturesManagement(true);
-
-        final String lastLayerId = getLastLayerOnStyle(style);
-        if (lastLayerId != null) {
-            optionsBuilder.layerAbove(lastLayerId);
+    private void addStyleLayer(@NonNull Layer layer, @Nullable String belowLayerId) {
+        Style style = requireStyle();
+        if (belowLayerId != null && style.getLayer(belowLayerId) != null) {
+            style.addLayerBelow(layer, belowLayerId);
+        } else if (locationComponent != null && style.getLayer(SHADOW_LAYER) != null) {
+            // The shadow is the bottom of the SDK's location stack. Keep the stack intact.
+            style.addLayerBelow(layer, SHADOW_LAYER);
+        } else {
+            style.addLayer(layer);
         }
-        return optionsBuilder.build();
     }
 
     private void onUserLocationUpdate(Location location) {
@@ -456,29 +439,22 @@ final class NextbillionMapController
     }
 
     private void addGeoJsonSource(String sourceName, String source) {
+        Style style = requireStyle();
         FeatureCollection featureCollection = FeatureCollection.fromJson(source);
         GeoJsonSource geoJsonSource = new GeoJsonSource(sourceName, featureCollection);
-        addedFeaturesByLayer.put(sourceName, featureCollection);
-
         style.addSource(geoJsonSource);
+        addedFeaturesByLayer.put(sourceName, featureCollection);
     }
 
-    @SuppressLint("LongLogTag")
     private void setGeoJsonSource(String sourceName, String geojson) {
-        try {
-            // Process encoded geometry if present in the GeoJSON
-            String processedGeoJson = PolylineDecoder.processEncodedGeometryInFeatureCollection(geojson);
-
-            FeatureCollection featureCollection = FeatureCollection.fromJson(processedGeoJson);
-            GeoJsonSource geoJsonSource = style.getSourceAs(sourceName);
-            addedFeaturesByLayer.put(sourceName, featureCollection);
-
-            geoJsonSource.setGeoJson(featureCollection);
-        } catch (Exception e) {
-            // Handle error silently
-            Log.e("NextbillionMapController", "Error processing setGeoJsonSource: " + e.getMessage());
-
+        GeoJsonSource source = requireStyle().getSourceAs(sourceName);
+        if (source == null) {
+            throw new IllegalArgumentException("GeoJSON source not found in current style: " + sourceName);
         }
+        String processed = PolylineDecoder.processEncodedGeometryInFeatureCollection(geojson);
+        FeatureCollection collection = FeatureCollection.fromJson(processed);
+        source.setGeoJson(collection);
+        addedFeaturesByLayer.put(sourceName, collection);
     }
 
     @SuppressLint("LongLogTag")
@@ -489,7 +465,7 @@ final class NextbillionMapController
         Feature processedFeature = processEncodedGeometry(feature);
 
         FeatureCollection featureCollection = addedFeaturesByLayer.get(sourceName);
-        GeoJsonSource geoJsonSource = style.getSourceAs(sourceName);
+        GeoJsonSource geoJsonSource = requireStyle().getSourceAs(sourceName);
         if (featureCollection != null && geoJsonSource != null) {
             final List<Feature> features = new ArrayList<>(featureCollection.features());
             boolean featureFound = false;
@@ -614,11 +590,7 @@ final class NextbillionMapController
         if (filter != null) {
             symbolLayer.setFilter(filter);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(symbolLayer, belowLayerId);
-        } else {
-            style.addLayer(symbolLayer);
-        }
+        addStyleLayer(symbolLayer, belowLayerId);
         if (enableInteraction) {
             interactiveFeatureLayerIds.add(layerName);
         }
@@ -648,11 +620,7 @@ final class NextbillionMapController
         if (filter != null) {
             lineLayer.setFilter(filter);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(lineLayer, belowLayerId);
-        } else {
-            style.addLayer(lineLayer);
-        }
+        addStyleLayer(lineLayer, belowLayerId);
         if (enableInteraction) {
             interactiveFeatureLayerIds.add(layerName);
         }
@@ -682,11 +650,7 @@ final class NextbillionMapController
         if (filter != null) {
             fillLayer.setFilter(filter);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(fillLayer, belowLayerId);
-        } else {
-            style.addLayer(fillLayer);
-        }
+        addStyleLayer(fillLayer, belowLayerId);
         if (enableInteraction) {
             interactiveFeatureLayerIds.add(layerName);
         }
@@ -716,11 +680,7 @@ final class NextbillionMapController
         if (filter != null) {
             fillLayer.setFilter(filter);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(fillLayer, belowLayerId);
-        } else {
-            style.addLayer(fillLayer);
-        }
+        addStyleLayer(fillLayer, belowLayerId);
         if (enableInteraction) {
             interactiveFeatureLayerIds.add(layerName);
         }
@@ -750,11 +710,7 @@ final class NextbillionMapController
         if (filter != null) {
             circleLayer.setFilter(filter);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(circleLayer, belowLayerId);
-        } else {
-            style.addLayer(circleLayer);
-        }
+        addStyleLayer(circleLayer, belowLayerId);
         if (enableInteraction) {
             interactiveFeatureLayerIds.add(layerName);
         }
@@ -782,11 +738,7 @@ final class NextbillionMapController
         if (maxZoom != null) {
             layer.setMaxZoom(maxZoom);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(layer, belowLayerId);
-        } else {
-            style.addLayer(layer);
-        }
+        addStyleLayer(layer, belowLayerId);
     }
 
     private void addHillshadeLayer(
@@ -805,11 +757,7 @@ final class NextbillionMapController
         if (maxZoom != null) {
             layer.setMaxZoom(maxZoom);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(layer, belowLayerId);
-        } else {
-            style.addLayer(layer);
-        }
+        addStyleLayer(layer, belowLayerId);
     }
 
     private void addHeatmapLayer(
@@ -828,14 +776,11 @@ final class NextbillionMapController
         if (maxZoom != null) {
             layer.setMaxZoom(maxZoom);
         }
-        if (belowLayerId != null) {
-            style.addLayerBelow(layer, belowLayerId);
-        } else {
-            style.addLayer(layer);
-        }
+        addStyleLayer(layer, belowLayerId);
     }
 
     private Feature firstFeatureOnLayers(RectF in) {
+        Style style = currentStyle();
         if (style != null) {
             final List<Layer> layers = style.getLayers();
             final List<String> layersInOrder = new ArrayList<String>();
@@ -1110,7 +1055,6 @@ final class NextbillionMapController
                         properties,
                         enableInteraction,
                         filterExpression);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1132,8 +1076,7 @@ final class NextbillionMapController
             }
             case "lineLayer#setProperties": {
                 String layerId = call.argument("layerId");
-                ai.nextbillion.maps.style.layers.Layer layer = nextbillionMap.getStyle() == null
-                    ? null : nextbillionMap.getStyle().getLayer(layerId);
+                Layer layer = requireStyle().getLayer(layerId);
                 if (!(layer instanceof LineLayer)) {
                     result.error("INVALID_LAYER", "The line layer does not exist", layerId);
                     break;
@@ -1167,7 +1110,6 @@ final class NextbillionMapController
                         properties,
                         enableInteraction,
                         filterExpression);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1197,7 +1139,6 @@ final class NextbillionMapController
                         properties,
                         enableInteraction,
                         filterExpression);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1228,7 +1169,6 @@ final class NextbillionMapController
                         properties,
                         enableInteraction,
                         filterExpression);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1258,7 +1198,6 @@ final class NextbillionMapController
                         properties,
                         enableInteraction,
                         filterExpression);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1281,7 +1220,6 @@ final class NextbillionMapController
                         belowLayerId,
                         properties,
                         null);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1302,7 +1240,6 @@ final class NextbillionMapController
                         belowLayerId,
                         properties,
                         null);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1323,7 +1260,6 @@ final class NextbillionMapController
                         belowLayerId,
                         properties,
                         null);
-                updateLocationComponentLayer();
 
                 result.success(null);
                 break;
@@ -1373,10 +1309,6 @@ final class NextbillionMapController
             }
 
             case "map#switchTileServer": {
-                // Compatibility bridge. Cross-provider changes on the same
-                // MapView are outside the current cross-platform release scope.
-                // Select the provider before creating maps; switch themes with
-                // style#setStyleType.
                 if (nextbillionMap == null) {
                     result.error("MAP_NOT_READY", "Wait for onMapCreated before switching tile servers", null);
                     break;
@@ -1396,20 +1328,17 @@ final class NextbillionMapController
                     break;
                 }
                 if (!NextBillionMethodHandler.canSelectServer(server, result)) break;
+                // The SDK already reloads each registered preset with its current theme.
+                boolean samePreset = TextUtils.isEmpty(styleStringInitial)
+                        && styleType.equals(this.styleType == null ? "bright" : this.styleType);
                 Nextbillion.setWellKnownTileServer(server);
-                setStyleType(styleType);
+                if (!samePreset) setStyleType(styleType);
                 result.success(true);
                 break;
             }
 
             case "style#addImage": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
-                style.addImage(
+                requireStyle().addImage(
                         call.argument("name"),
                         BitmapFactory.decodeByteArray(call.argument("bytes"), 0, call.argument("length")),
                         call.argument("sdf"));
@@ -1417,14 +1346,8 @@ final class NextbillionMapController
                 break;
             }
             case "style#addImageSource": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 List<LatLng> coordinates = Convert.toLatLngList(call.argument("coordinates"), false);
-                style.addSource(
+                requireStyle().addSource(
                         new ImageSource(
                                 call.argument("imageSourceId"),
                                 new LatLngQuad(
@@ -1438,13 +1361,7 @@ final class NextbillionMapController
                 break;
             }
             case "style#updateImageSource": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
-                ImageSource imageSource = style.getSourceAs(call.argument("imageSourceId"));
+                ImageSource imageSource = requireStyle().getSourceAs(call.argument("imageSourceId"));
                 List<LatLng> coordinates = Convert.toLatLngList(call.argument("coordinates"), false);
                 if (coordinates != null) {
                     imageSource.setCoordinates(
@@ -1464,29 +1381,17 @@ final class NextbillionMapController
             case "style#addSource": {
                 final String id = Convert.toString(call.argument("sourceId"));
                 final Map<String, Object> properties = (Map<String, Object>) call.argument("properties");
-                SourcePropertyConverter.addSource(id, properties, style);
+                SourcePropertyConverter.addSource(id, properties, requireStyle());
                 result.success(null);
                 break;
             }
 
             case "style#removeSource": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
-                style.removeSource((String) call.argument("sourceId"));
+                requireStyle().removeSource((String) call.argument("sourceId"));
                 result.success(null);
                 break;
             }
             case "style#addLayer": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 addRasterLayer(
                         call.argument("imageLayerId"),
                         call.argument("imageSourceId"),
@@ -1503,12 +1408,6 @@ final class NextbillionMapController
                 break;
             }
             case "style#addLayerBelow": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 addRasterLayer(
                         call.argument("imageLayerId"),
                         call.argument("imageSourceId"),
@@ -1525,14 +1424,8 @@ final class NextbillionMapController
                 break;
             }
             case "style#findBelowLayer": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 String belowLayer = "";
-                List<Layer> styleLayers = style.getLayers();
+                List<Layer> styleLayers = requireStyle().getLayers();
                 List<String> belowAt = call.argument("belowAt") != null ? call.argument("belowAt") : new ArrayList<>();
                 if (!styleLayers.isEmpty()) {
                     for (int i = styleLayers.size() - 1; i >= 0; i--) {
@@ -1555,12 +1448,6 @@ final class NextbillionMapController
                 break;
             }
             case "style#removeLayer": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 String layerId = call.argument("layerId");
                 removeLayer(layerId);
 
@@ -1568,16 +1455,10 @@ final class NextbillionMapController
                 break;
             }
             case "style#setFilter": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 String layerId = call.argument("layerId");
                 String filter = call.argument("filter");
 
-                Layer layer = style.getLayer(layerId);
+                Layer layer = requireStyle().getLayer(layerId);
 
                 JsonParser parser = new JsonParser();
                 JsonElement jsonElement = parser.parse(filter);
@@ -1606,15 +1487,9 @@ final class NextbillionMapController
                 break;
             }
             case "style#setVisibility": {
-                if (style == null) {
-                    result.error(
-                            "STYLE IS NULL",
-                            "The style is null. Has onStyleLoaded() already been invoked?",
-                            null);
-                }
                 String layerId = call.argument("layerId");
                 boolean isVisible = call.argument("isVisible");
-                Layer layer = style.getLayer(layerId);
+                Layer layer = requireStyle().getLayer(layerId);
                 if (layer != null) {
                     layer.setProperties(isVisible ? visibility(VISIBLE) : visibility(NONE));
                 }
@@ -1634,14 +1509,7 @@ final class NextbillionMapController
                 } else if (call.hasArgument("styleJson")) {
                     styleBuilder.fromJson((String) call.argument("styleJson"));
                 } else {
-                    if (style == null) {
-                        result.error(
-                                "STYLE IS NULL",
-                                "The style is null. Has onStyleLoaded() already been invoked?",
-                                null);
-                        return;
-                    }
-                    styleBuilder.fromUri(style.getUri());
+                    styleBuilder.fromUri(requireStyle().getUri());
                 }
                 snapShotOptions.withStyleBuilder(styleBuilder);
                 if (call.hasArgument("bounds")) {
@@ -1711,6 +1579,8 @@ final class NextbillionMapController
             default:
                 result.notImplemented();
         }
+        } catch (StyleNotReadyException error) {
+            result.error("STYLE_NOT_READY", error.getMessage(), null);
         } catch (RuntimeException error) {
             result.error("MAP_ERROR", error.getMessage(), error.getClass().getSimpleName());
         }
@@ -1841,11 +1711,9 @@ final class NextbillionMapController
         }
         destroyMapViewIfNecessary();
         nextbillionMap = null;
-        style = null;
+        invalidateStyle();
         locationComponent = null;
         locationEngine = null;
-        addedFeaturesByLayer.clear();
-        interactiveFeatureLayerIds.clear();
     }
 
     private void moveCamera(CameraUpdate cameraUpdate, MethodChannel.Result result) {
@@ -1907,6 +1775,7 @@ final class NextbillionMapController
         stopListeningForLocationUpdates();
 
         mapView.setOnTouchListener(null);
+        mapView.removeOnWillStartLoadingMapListener(styleLoadingListener);
         mapView.removeOnDidFinishLoadingStyleListener(styleLoadedListener);
         mapView.onStop();
         mapView.onDestroy();
@@ -2310,8 +2179,8 @@ final class NextbillionMapController
     }
 
     void removeLayer(String layerId) {
-        if (style != null && layerId != null) {
-            style.removeLayer(layerId);
+        if (layerId != null) {
+            requireStyle().removeLayer(layerId);
             interactiveFeatureLayerIds.remove(layerId);
         }
     }
