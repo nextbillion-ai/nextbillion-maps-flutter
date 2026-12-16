@@ -1,3 +1,7 @@
+## Unreleased
+
+- Upgrade Android Maps to 3.4.2 to prevent a native crash when a rejected duplicate GeoJSON source still has pending updates.
+
 ## v4.0.1
 
 - Upgrade the Android Maps SDK to 3.4.1.

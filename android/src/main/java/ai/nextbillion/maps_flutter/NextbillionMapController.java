@@ -82,6 +82,7 @@ import ai.nextbillion.maps.style.layers.LineLayer;
 import ai.nextbillion.maps.style.layers.PropertyValue;
 import ai.nextbillion.maps.style.layers.RasterLayer;
 import ai.nextbillion.maps.style.layers.SymbolLayer;
+import ai.nextbillion.maps.style.sources.CannotAddSourceException;
 import ai.nextbillion.maps.style.sources.GeoJsonSource;
 import ai.nextbillion.maps.style.sources.ImageSource;
 
@@ -438,8 +439,17 @@ final class NextbillionMapController
         methodChannel.invokeMethod("map#onUserLocationUpdated", arguments);
     }
 
-    private void addGeoJsonSource(String sourceName, String source) {
+    // Constructing a GeoJsonSource starts native conversion, even before addSource.
+    private Style styleForNewSource(String id) {
         Style style = requireStyle();
+        if (style.getSource(id) != null) {
+            throw new CannotAddSourceException("Source " + id + " already exists");
+        }
+        return style;
+    }
+
+    private void addGeoJsonSource(String sourceName, String source) {
+        Style style = styleForNewSource(sourceName);
         FeatureCollection featureCollection = FeatureCollection.fromJson(source);
         GeoJsonSource geoJsonSource = new GeoJsonSource(sourceName, featureCollection);
         style.addSource(geoJsonSource);
@@ -1347,9 +1357,10 @@ final class NextbillionMapController
             }
             case "style#addImageSource": {
                 List<LatLng> coordinates = Convert.toLatLngList(call.argument("coordinates"), false);
-                requireStyle().addSource(
+                final String id = call.argument("imageSourceId");
+                styleForNewSource(id).addSource(
                         new ImageSource(
-                                call.argument("imageSourceId"),
+                                id,
                                 new LatLngQuad(
                                         coordinates.get(0),
                                         coordinates.get(1),
@@ -1381,7 +1392,7 @@ final class NextbillionMapController
             case "style#addSource": {
                 final String id = Convert.toString(call.argument("sourceId"));
                 final Map<String, Object> properties = (Map<String, Object>) call.argument("properties");
-                SourcePropertyConverter.addSource(id, properties, requireStyle());
+                SourcePropertyConverter.addSource(id, properties, styleForNewSource(id));
                 result.success(null);
                 break;
             }

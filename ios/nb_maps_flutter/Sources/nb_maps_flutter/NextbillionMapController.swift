@@ -807,13 +807,22 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
             guard let arguments = methodCall.arguments as? [String: Any] else { invalidArguments(result); return }
             guard let sourceId = arguments["sourceId"] as? String else { invalidArguments(result); return }
             guard let geojson = arguments["geojson"] as? String else { invalidArguments(result); return }
-            addSourceGeojson(sourceId: sourceId, geojson: geojson)
-            result(nil)
+            guard let style = styleForNewSource(sourceId, result: result) else { return }
+            do {
+                let parsed = try NGLShape(data: Data(geojson.utf8), encoding: String.Encoding.utf8.rawValue)
+                let source = NGLShapeSource(identifier: sourceId, shape: parsed, options: [:])
+                style.addSource(source)
+                addedShapesByLayer[sourceId] = parsed
+                result(nil)
+            } catch {
+                result(FlutterError(code: "MAP_ERROR", message: error.localizedDescription, details: nil))
+            }
         case "style#addSource":
             guard let arguments = methodCall.arguments as? [String: Any] else { invalidArguments(result); return }
             guard let sourceId = arguments["sourceId"] as? String else { invalidArguments(result); return }
             guard let properties = arguments["properties"] as? [String: Any] else { invalidArguments(result); return }
-            addSource(sourceId: sourceId, properties: properties)
+            guard let style = styleForNewSource(sourceId, result: result) else { return }
+            addSource(sourceId: sourceId, properties: properties, style: style)
             result(nil)
         case "style#findBelowLayer":
             guard let arguments = methodCall.arguments as? [String: Any] else { invalidArguments(result); return }
@@ -1583,8 +1592,23 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
         }
     }
 
-    func addSource(sourceId: String, properties: [String: Any]) {
-        if let style = mapView.style, let type = properties["type"] as? String {
+    // NGLStyle raises an Objective-C exception for duplicate IDs. Swift catch
+    // cannot handle it, so check and insert on the same style on the main thread.
+    private func styleForNewSource(_ id: String, result: FlutterResult) -> NGLStyle? {
+        guard let style = mapView.style else {
+            result(FlutterError(code: "STYLE_NOT_READY", message: "Wait for onStyleLoaded", details: nil))
+            return nil
+        }
+        guard style.source(withIdentifier: id) == nil else {
+            result(FlutterError(code: "MAP_ERROR", message: "Source \(id) already exists",
+                                details: "CannotAddSourceException"))
+            return nil
+        }
+        return style
+    }
+
+    private func addSource(sourceId: String, properties: [String: Any], style: NGLStyle) {
+        if let type = properties["type"] as? String {
             var source: NGLSource?
 
             switch type {
@@ -1651,19 +1675,6 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
         if let channel = channel {
             channel.invokeMethod("camera#onIdle", arguments: arguments)
         }
-    }
-
-    func addSourceGeojson(sourceId: String, geojson: String) {
-        do {
-            let parsed = try NGLShape(
-                data: geojson.data(using: .utf8)!,
-                encoding: String.Encoding.utf8.rawValue
-            )
-            let source = NGLShapeSource(identifier: sourceId, shape: parsed, options: [:])
-            addedShapesByLayer[sourceId] = parsed
-            mapView.style?.addSource(source)
-            print(source)
-        } catch {}
     }
 
     func setSource(sourceId: String, geojson: String) {
