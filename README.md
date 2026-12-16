@@ -3,7 +3,7 @@
 
 ## Native SDK upgrade
 
-Version 4.0.1 uses iOS Maps 2.4.0 and Android Maps 3.4.1. See the
+This branch uses iOS Maps 2.4.0 and Android Maps 3.4.2. See the
 [integration guide](doc/regional-offline.md) for Orbis, Regional Offline,
 route trimming, and lifecycle handling.
 See the [changelog](CHANGELOG.md) for release changes.
