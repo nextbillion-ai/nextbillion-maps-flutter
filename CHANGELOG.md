@@ -1,6 +1,8 @@
-## Unreleased
+## v4.0.2
 
-- Upgrade Android Maps to 3.4.2 to prevent a native crash when a rejected duplicate GeoJSON source still has pending updates.
+- Upgrade Android Maps to 3.4.2 to fix a native crash when a duplicate GeoJSON source is rejected while an update is pending.
+- Return `MAP_ERROR` on Android and iOS when `addGeoJsonSource` or `addSource` receives an ID already in use. The original source remains available for updates.
+- On iOS, return `STYLE_NOT_READY` when adding a source before the style is available and report invalid GeoJSON passed to `addGeoJsonSource` as `MAP_ERROR`.
 
 ## v4.0.1
 
