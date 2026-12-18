@@ -270,11 +270,14 @@ class NBMap extends StatefulWidget {
   // @deprecated
   // final bool? useDelayedDisposal;
 
-  /// Override hybrid mode per map instance
+  /// Overrides [useHybridComposition] for this Android map at creation time.
   final bool? useHybridCompositionOverride;
 
-  /// (better for Android 9 and below but may result in errors on Android 12)
-  /// or leave it `true` (default) to use Hybrid composition (Slower on Android 9 and below).
+  /// Enables hybrid composition fallback for new Android maps (default: true).
+  ///
+  /// Flutter uses a texture layer where supported. When the map requires a
+  /// SurfaceView, hybrid composition avoids a VirtualDisplay crash if the map
+  /// is removed during a resize. Set to false to opt into the legacy fallback.
   static bool get useHybridComposition =>
       MethodChannelNbMapsGl.useHybridComposition;
   static set useHybridComposition(bool useHybridComposition) =>

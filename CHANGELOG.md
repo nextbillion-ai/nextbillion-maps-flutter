@@ -1,3 +1,7 @@
+## Unreleased
+
+- Android maps now default to hybrid composition fallback for SurfaceView content to avoid a Flutter crash when a map is removed during resize. Explicitly setting `useHybridCompositionOverride` or `NBMap.useHybridComposition` to `false` retains the legacy fallback.
+
 ## v4.0.2
 
 - Upgrade Android Maps to 3.4.2 to fix a native crash when a duplicate GeoJSON source is rejected while an update is pending.

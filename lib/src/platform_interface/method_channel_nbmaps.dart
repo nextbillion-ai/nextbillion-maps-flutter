@@ -3,7 +3,7 @@ part of "../../nb_maps_flutter.dart";
 class MethodChannelNbMapsGl extends NbMapsGlPlatform {
   late MethodChannel _channel;
   bool _channelInitialized = false;
-  static bool useHybridComposition = false;
+  static bool useHybridComposition = true;
 
   @visibleForTesting
   Future<dynamic> handleMethodCall(MethodCall call) async {
@@ -236,8 +236,9 @@ class MethodChannelNbMapsGl extends NbMapsGlPlatform {
             );
           },
           onCreatePlatformView: (PlatformViewCreationParams params) {
-            late AndroidViewController controller;
-            controller = PlatformViewsService.initAndroidView(
+            // SurfaceView maps need hybrid fallback. VirtualDisplay can finish
+            // a resize after its render target is released (flutter/flutter#154613).
+            final controller = PlatformViewsService.initSurfaceAndroidView(
               id: params.id,
               viewType: 'plugins.flutter.io/nb_maps_flutter',
               layoutDirection: TextDirection.ltr,
