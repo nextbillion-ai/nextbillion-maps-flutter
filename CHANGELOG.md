@@ -1,6 +1,7 @@
-## Unreleased
+## v4.0.3
 
-- Android maps now default to hybrid composition fallback for SurfaceView content to avoid a Flutter crash when a map is removed during resize. Explicitly setting `useHybridCompositionOverride` or `NBMap.useHybridComposition` to `false` retains the legacy fallback.
+- Fix an Android crash that could occur when removing a map while Flutter was resizing it. Maps that use a `SurfaceView` now fall back to hybrid composition by default.
+- Set `useHybridCompositionOverride` to `false` for one map or `NBMap.useHybridComposition` to `false` globally to restore the legacy VirtualDisplay fallback. This opts out of the crash fix.
 
 ## v4.0.2
 
