@@ -97,10 +97,7 @@ class _MapsDemoState extends State<MapsDemo> {
     });
   }
 
-  /// Determine the android version of the phone and turn off HybridComposition
-  /// on older sdk versions to improve performance for these
-  ///
-  /// !!! Hybrid composition is currently broken do no use !!!
+  /// Optional legacy fallback for older Android devices.
   Future<void> initHybridComposition() async {
     if (!kIsWeb && Platform.isAndroid) {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
