@@ -134,6 +134,12 @@ release from the CDN. Countryless catalog requests load the United States
 catalog. Request the relevant country before fetching details or downloading
 regions in other countries.
 
+To try Orbis, select **TomTom Orbis** on the home screen and open **Offline
+Maps & Route Playback**. Choose **Download Malta**. Wait for a complete
+installation and ready Preview resources before disconnecting. The **Regional
+Offline** page also starts with Malta for Orbis. The example looks up the
+current region ID in the country catalog.
+
 The native SDK manages the database location. `configure(mapsBaseUrl: ...)`
 optionally selects a network CDN; it does not select a local storage directory.
 An explicit CDN stays fixed across provider changes. To change it on Android,

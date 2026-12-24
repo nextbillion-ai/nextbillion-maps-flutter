@@ -160,6 +160,31 @@ in the units supplied by the SDK.
 local checks. `controller.focusPreviewRegion(regionId)` focuses a particular map
 on installed tile coverage, returning false when usable coverage is unavailable.
 
+### Orbis download and offline display regression
+
+Select `WellKnownTileServer.nbTomtomOrbis` before creating a map. Pass
+`country: 'Malta'` to `RegionalOffline.fetchRegionList` to retrieve the sample
+region. A countryless request targets the US catalog, which may be absent
+from the active provider's release.
+
+Run the following from `example/` on a USB-connected test device with a fresh
+installation. The download phase does not create a map.
+
+```sh
+NB_TEST_OUTPUT=test_results/orbis-download flutter drive -d "$DEVICE" --keep-app-running \
+  --driver=test_driver/offline_device.dart \
+  --target=integration_test/orbis_region_device_test.dart \
+  --dart-define=ACCESS_KEY="$NB_TEST_API_KEY" --dart-define=ORBIS_MODE=download
+```
+
+Stop the test process, preserve application data and disconnect Wi-Fi and
+cellular data. Repeat with `ORBIS_MODE=offline` and a different `NB_TEST_OUTPUT`
+directory. Check the Valletta bright and Sliema night screenshots for streets,
+buildings and labels. iOS saves UI captures with the report. On Android,
+capture the platform view with `adb exec-out screencap -p` at each
+`ORBIS capture` log entry. `ORBIS_MODE=online` records CDN reachability but
+does not require disconnection and cannot establish offline rendering.
+
 ### Changing a custom CDN
 
 An explicit `mapsBaseUrl` remains fixed across provider changes. Android can

@@ -117,11 +117,12 @@ class _MapsDemoState extends State<MapsDemo> {
 
     if (!mounted) return; // Check if the widget is still mounted
 
-    final destination = page is MapStyleSwitchPage
-        ? MapStyleSwitchPage(
-            initialTileServer: currentTileServer,
-          )
-        : page;
+    final destination = switch (page) {
+      MapStyleSwitchPage() => MapStyleSwitchPage(initialTileServer: currentTileServer),
+      RegionalOfflinePage() => RegionalOfflinePage(tileServer: currentTileServer),
+      OfflineNavigationPage() => OfflineNavigationPage(tileServer: currentTileServer),
+      _ => page,
+    };
 
     // ignore: use_build_context_synchronously
     Navigator.of(context).push(MaterialPageRoute<void>(

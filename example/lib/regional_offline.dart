@@ -7,15 +7,18 @@ import 'package:nb_maps_flutter/nb_maps_flutter.dart';
 import 'page.dart';
 
 class RegionalOfflinePage extends ExamplePage {
-  const RegionalOfflinePage()
+  final WellKnownTileServer tileServer;
+  const RegionalOfflinePage({this.tileServer = WellKnownTileServer.nbTomtom})
       : super(const Icon(Icons.download), 'Regional Offline');
 
   @override
-  Widget build(BuildContext context) => const _RegionalOfflineDemo();
+  Widget build(BuildContext context) => _RegionalOfflineDemo(
+      orbis: tileServer == WellKnownTileServer.nbTomtomOrbis);
 }
 
 class _RegionalOfflineDemo extends StatefulWidget {
-  const _RegionalOfflineDemo();
+  final bool orbis;
+  const _RegionalOfflineDemo({required this.orbis});
   @override
   State<_RegionalOfflineDemo> createState() => _RegionalOfflineDemoState();
 }
@@ -39,6 +42,7 @@ class _RegionalOfflineDemoState extends State<_RegionalOfflineDemo> {
   @override
   void initState() {
     super.initState();
+    if (widget.orbis) _country.text = 'Malta';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_initialize());
     });
@@ -162,8 +166,10 @@ class _RegionalOfflineDemoState extends State<_RegionalOfflineDemo> {
                     Text(_error!, style: const TextStyle(color: Colors.red))),
           Expanded(
               child: NBMap(
-            initialCameraPosition:
-                const CameraPosition(target: LatLng(39, -98), zoom: 3),
+            initialCameraPosition: widget.orbis
+                ? const CameraPosition(
+                    target: LatLng(35.8989, 14.5146), zoom: 11)
+                : const CameraPosition(target: LatLng(39, -98), zoom: 3),
             styleType: NBMapStyleType.bright,
             onMapCreated: (controller) => _map = controller,
           )),
@@ -174,7 +180,7 @@ class _RegionalOfflineDemoState extends State<_RegionalOfflineDemo> {
                     child: TextField(
                         controller: _country,
                         decoration: const InputDecoration(
-                            labelText: 'Country (blank for United States)'),
+                            labelText: 'Country (English name)'),
                         onSubmitted: (_) {
                           if (_ready && !_loading) unawaited(_reload());
                         })),

@@ -9,12 +9,13 @@ import 'package:nb_maps_flutter/nb_maps_flutter.dart';
 import 'page.dart';
 
 class OfflineNavigationPage extends ExamplePage {
-  const OfflineNavigationPage()
+  final WellKnownTileServer tileServer;
+  const OfflineNavigationPage({this.tileServer = WellKnownTileServer.nbTomtom})
       : super(const Icon(Icons.navigation), 'Offline Maps & Route Playback');
 
   @override
   Widget build(BuildContext context) =>
-      const OfflineNavigationView(showAppBar: false);
+      OfflineNavigationView(showAppBar: false, tileServer: tileServer);
 }
 
 /// A deterministic local track. This does not call a routing service.
@@ -33,6 +34,17 @@ class PlaybackTrack {
     return LatLng(a.latitude + (b.latitude - a.latitude) * weight,
         a.longitude + (b.longitude - a.longitude) * weight);
   }
+
+  static const malta = PlaybackTrack(
+      'Malta',
+      [
+        LatLng(35.8957, 14.5093),
+        LatLng(35.8964, 14.5107),
+        LatLng(35.8972, 14.5120),
+        LatLng(35.8980, 14.5134),
+        LatLng(35.8989, 14.5146),
+      ],
+      country: 'Malta');
 
   static const presets = [
     PlaybackTrack(
@@ -81,12 +93,14 @@ class PlaybackTrack {
 }
 
 class OfflineNavigationView extends StatefulWidget {
+  final WellKnownTileServer tileServer;
   final bool autoInitialize;
   final bool showAppBar;
   final PlaybackTrack? initialTrack;
   final String? styleString;
   const OfflineNavigationView(
       {super.key,
+      this.tileServer = WellKnownTileServer.nbTomtom,
       this.autoInitialize = true,
       this.showAppBar = true,
       this.initialTrack,
@@ -99,6 +113,10 @@ class OfflineNavigationView extends StatefulWidget {
 class OfflineNavigationState extends State<OfflineNavigationView> {
   final _clock = Stopwatch()..start();
   final _country = TextEditingController();
+  List<PlaybackTrack> get _presets =>
+      widget.tileServer == WellKnownTileServer.nbTomtomOrbis
+          ? const [PlaybackTrack.malta]
+          : PlaybackTrack.presets;
   final List<Map<String, Object?>> events = [];
   final Map<int, RegionalOfflineDownloadProgress> progress = {};
   List<RegionalOfflineCatalogItem> catalog = [];
@@ -153,7 +171,10 @@ class OfflineNavigationState extends State<OfflineNavigationView> {
   @override
   void initState() {
     super.initState();
-    track = widget.initialTrack ?? PlaybackTrack.presets.first;
+    track = widget.initialTrack ?? _presets.first;
+    if (widget.tileServer == WellKnownTileServer.nbTomtomOrbis) {
+      _country.text = PlaybackTrack.malta.country!;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.autoInitialize) unawaited(configureOffline());
     });
@@ -542,7 +563,7 @@ class OfflineNavigationState extends State<OfflineNavigationView> {
 
   Widget _downloads() => Column(children: [
         Wrap(children: [
-          for (final preset in PlaybackTrack.presets)
+          for (final preset in _presets)
             TextButton(
                 onPressed:
                     configured ? () => unawaited(downloadPreset(preset)) : null,
@@ -553,7 +574,7 @@ class OfflineNavigationState extends State<OfflineNavigationView> {
               child: TextField(
                   controller: _country,
                   decoration: const InputDecoration(
-                      labelText: 'Country (blank for United States)'))),
+                      labelText: 'Country (English name)'))),
           TextButton(
               onPressed: configured && !loadingCatalog ? refreshCatalog : null,
               child: Text(loadingCatalog ? 'Loading' : 'Load catalog')),
@@ -609,8 +630,8 @@ class OfflineNavigationState extends State<OfflineNavigationView> {
             value: track,
             isExpanded: true,
             items: [
-              ...PlaybackTrack.presets,
-              if (!PlaybackTrack.presets.contains(track)) track,
+              ..._presets,
+              if (!_presets.contains(track)) track,
             ]
                 .map((p) => DropdownMenuItem(value: p, child: Text(p.name)))
                 .toList(),
