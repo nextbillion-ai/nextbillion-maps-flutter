@@ -2,7 +2,8 @@ part of '../nb_maps_flutter.dart';
 
 /// Downloads and manages the native SDK's catalog-based offline map regions.
 ///
-/// Initialize [NextBillion] with [WellKnownTileServer.nbTomtom], then await
+/// Initialize [NextBillion] with [WellKnownTileServer.nbTomtom] or
+/// [WellKnownTileServer.nbTomtomOrbis], then await
 /// [configure] before using the manager or subscribing to its streams.
 /// [supportStatus] can be queried before initialization.
 ///
@@ -29,16 +30,13 @@ abstract final class RegionalOffline {
   /// Configures the process-wide manager using SDK-owned default storage.
   ///
   /// [mapsBaseUrl] is an optional absolute HTTP(S) CDN URL, not a database path.
-  /// When omitted, the SDK discovers the offline data release from the default
-  /// TomTom CDN and can initialize using local metadata while offline.
-  /// Whitespace and trailing slashes are removed; an invalid URL throws
-  /// [ArgumentError]. Repeating the same configuration is supported; changing
-  /// the CDN after initialization requires an app restart and otherwise fails
-  /// with `PlatformException(code: 'CONFIGURATION_FAILED')`.
+  /// When omitted, the SDK discovers releases for the active provider.
+  /// TomTom and Orbis keep separate offline data. An explicit URL stays fixed
+  /// across provider changes. Whitespace and trailing slashes are removed.
+  /// Repeating the same configuration is supported. Changing the CDN requires
+  /// a successful [shutdown] on Android or an app restart on iOS.
   ///
-  /// Configuration does not wait for preview preload/download completion and
-  /// is not required to create or render an [NBMap]. A different CDN requires
-  /// app restart. Wait for this Future before using other offline APIs.
+  /// Configuration does not wait for Preview preparation or block [NBMap].
   static Future<void> configure({String? mapsBaseUrl}) async {
     final baseUrl = mapsBaseUrl?.trim().replaceFirst(RegExp(r'/+$'), '');
     if (baseUrl != null) {
@@ -54,7 +52,16 @@ abstract final class RegionalOffline {
     await _channel.invokeMethod<void>('configure', {'mapsBaseUrl': baseUrl});
   }
 
-  /// Checks account initialization and whether the selected provider is TomTom.
+  /// Releases the Android download manager so [configure] can use a new CDN.
+  ///
+  /// Returns false without changing the manager if downloads are pending,
+  /// queued or active. Success ends the download page and preserves installed
+  /// data. Calling this before configuration also succeeds. iOS throws
+  /// [PlatformException] with code `UNSUPPORTED_PLATFORM`.
+  static Future<bool> shutdown() async =>
+      (await _channel.invokeMethod<bool>('shutdown'))!;
+
+  /// Checks account initialization and support for the current tile server.
   ///
   /// Does not require [configure]. A supported result describes API support,
   /// not internet connectivity, installed coverage, or offline resource readiness.
@@ -64,11 +71,15 @@ abstract final class RegionalOffline {
       'SUPPORTED' => RegionalOfflineSupportStatus.supported,
       'NEXTBILLION_NOT_INITIALIZED' =>
         RegionalOfflineSupportStatus.nextbillionNotInitialized,
-      _ => RegionalOfflineSupportStatus.tomtomRequired,
+      'UNSUPPORTED_TILE_SERVER' ||
+      'TOMTOM_REQUIRED' =>
+        RegionalOfflineSupportStatus.unsupportedTileServer,
+      _ => throw PlatformException(
+          code: 'INVALID_RESPONSE', message: 'Unknown support status: $value'),
     };
   }
 
-  /// Fetches the online catalog, optionally filtered by [country].
+  /// Fetches the catalog, using the native cache when offline if available.
   ///
   /// Use a full English country name, such as `Australia`, rather than an ISO
   /// code. Whitespace is trimmed and filtering is case-insensitive. In
@@ -92,14 +103,24 @@ abstract final class RegionalOffline {
         items.where((item) => item.adminL0.toLowerCase() == expected));
   }
 
-  /// Combines the online catalog, installed records, and resource readiness.
+  /// Combines the default catalog, installed records, and resource readiness.
   ///
-  /// This may require network access. Use [listInstalledRegions] and
-  /// [loadOfflineDetail] for local-only queries. Readiness flags describe SDK
-  /// preparation, not complete tile coverage at every camera position.
-  static Future<RegionalOfflineRegionSnapshot> queryRegions() async =>
-      RegionalOfflineRegionSnapshot.fromMap(
-          _regionalMap(await _channel.invokeMethod<dynamic>('queryRegions')));
+  /// A catalog request can fail without a cached list. For local-only startup
+  /// use [listInstalledRegions] and [loadOfflineDetail] directly.
+  static Future<RegionalOfflineRegionSnapshot> queryRegions() async {
+    // Both native queryRegions APIs bypass the catalog cache when offline.
+    final catalog = await fetchRegionList();
+    final installed = await listInstalledRegions();
+    final resources = await offlinePreviewResourceStatus();
+    return RegionalOfflineRegionSnapshot(
+      catalog: catalog,
+      installed: installed,
+      previewStylesReady: resources.previewStylesReady,
+      displayReady: resources.displayReady,
+      canBindOfflineMap: resources.canBindOfflineMap,
+      readinessIsBundleOnly: resources.readinessIsBundleOnly,
+    );
+  }
 
   /// Fetches online package metadata for the catalog's [regionId].
   ///

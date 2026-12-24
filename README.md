@@ -3,7 +3,7 @@
 
 ## Native SDK upgrade
 
-Version 4.0.3 uses iOS Maps 2.4.0 and Android Maps 3.4.2. See the
+The current source uses iOS Maps 2.5.0 and Android Maps 3.5.0. See the
 [integration guide](doc/regional-offline.md) for Orbis, Regional Offline,
 route trimming, and lifecycle handling.
 See the [changelog](CHANGELOG.md) for release changes.
@@ -56,7 +56,7 @@ flutter build ios --simulator --debug
 ```
 
 Flutter adds the plugin package and its native SDK dependency automatically.
-The plugin pins `maps-ios-distribution` to iOS Maps **2.4.0**. Use a Flutter SDK
+The plugin pins `maps-ios-distribution` to iOS Maps **2.5.0**. Use a Flutter SDK
 **3.41+**, which generates the required FlutterFramework package; this setup is
 validated with Flutter **3.44.0**. The
 [example](example/pubspec.yaml) already enables SPM.
@@ -118,23 +118,29 @@ flutter run --dart-define=ACCESS_KEY=YOUR_ACCESS_KEY
 The example reads `ACCESS_KEY` at build time and has no default key. Pass the
 same define to `flutter build` or `flutter drive` when using those commands.
 Choose the map service on the home screen before opening a map. Regional Offline
-requires TomTom.
+requires TomTom or TomTom Orbis.
 
 ## Regional Offline maps
 
 Use the public `RegionalOffline` class from
 `package:nb_maps_flutter/nb_maps_flutter.dart` to browse, download, and manage
 catalog-based offline regions. The API works on iOS and Android and currently
-requires **TomTom**. The default SDK configuration discovers the offline data
+supports **TomTom** and **TomTom Orbis**. Each provider has its own catalog,
+downloads and local storage. MapTiler remains online-only. Orbis supports
+bright and night offline. Satellite requires a network connection.
+
+The default SDK configuration discovers the active provider's offline data
 release from the CDN. Countryless catalog requests load the United States
 catalog. Request the relevant country before fetching details or downloading
 regions in other countries.
 
 The native SDK manages the database location. `configure(mapsBaseUrl: ...)`
 optionally selects a network CDN; it does not select a local storage directory.
-Changing the CDN after initialization requires restarting the app.
+An explicit CDN stays fixed across provider changes. To change it on Android,
+await `RegionalOffline.shutdown()` and call `configure()` with the new URL only
+if shutdown returns `true`. On iOS, restart the app to change the CDN.
 
-### 1. Initialize TomTom and display the map
+### 1. Initialize TomTom or TomTom Orbis and display the map
 
 At app startup, initialize Flutter and await account initialization before
 creating any maps. `MyApp` below is your application's root widget:
@@ -147,7 +153,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NextBillion.initNextBillionWithTileServer(
     'YOUR_ACCESS_KEY',
-    WellKnownTileServer.nbTomtom,
+    WellKnownTileServer.nbTomtom, // Or WellKnownTileServer.nbTomtomOrbis.
   );
   runApp(const MyApp());
 }
@@ -248,7 +254,7 @@ from the shared Preview Bundle rather than independent resource probes.
 
 ### 4. Reopen an installed region and use it offline
 
-On subsequent launches, initialize TomTom and await `configure()` again for the
+On subsequent launches, initialize the same provider and await `configure()` for the
 new process. Use these local queries without fetching the online catalog:
 
 ```dart
@@ -260,8 +266,9 @@ Future<RegionalOfflineRegionDetailResult> readSavedDetail(int regionId) =>
 
 `loadOfflineDetail()` can return null detail/JSON when no metadata is saved.
 `hasInstalledRegions()` is a quick presence check; it does not replace the
-installation/readiness checks above. `queryRegions()` includes an online catalog
-query and should not be used as a local-only startup requirement.
+installation/readiness checks above. `fetchRegionList()` and `queryRegions()` can
+use a previously cached catalog offline. Both can access the network and
+should stay off the map startup path.
 
 After map creation and offline configuration, optionally call
 `await mapController.focusPreviewRegion(regionId)` to move the camera to an
@@ -512,11 +519,18 @@ in each map's `onStyleLoadedCallback`. The controller's `switchTileServer(...)`
 also changes the process-wide provider. On iOS, test each provider in a fresh
 app process.
 
-On Android the Flutter bridge returns `SDK_UPDATE_REQUIRED` when an app selects
-Orbis during or after Regional Offline setup. Select Orbis before configuring
-Regional Offline.
+After switching providers, reload the catalog and installed regions. On Android
+a request interrupted by a provider change can fail with `CANCELLED`.
+
 In the example, choose the service on the home screen before opening a map.
 The **Map Style Switch** page displays that fixed service and changes styles only.
+
+### Attribution on iOS
+
+The attribution button follows the logo. Set `logoViewMargins` to move them
+together. Supplying `onAttributionClick` shows the button and forwards taps.
+Independent `attributionButtonPosition` and `attributionButtonMargins` apply
+only on Android.
 
 ### Custom style input on iOS
 

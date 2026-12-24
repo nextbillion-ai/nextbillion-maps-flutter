@@ -12,7 +12,7 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized()
     ..framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
-  testWidgets('Orbis guards preserve the active Android offline runtime',
+  testWidgets('Android keeps Regional Offline available across Orbis switches',
       (tester) async {
     final results = <Map<String, Object?>>[];
     binding.reportData = {
@@ -22,36 +22,35 @@ void main() {
       'results': results,
     };
 
-    Future<void> expectGuard(String id, Future<dynamic> operation) async {
-      await expectLater(
-          operation,
-          throwsA(isA<PlatformException>()
-              .having((error) => error.code, 'code', 'SDK_UPDATE_REQUIRED')));
+    const tomtom = WellKnownTileServer.nbTomtom;
+    const orbis = WellKnownTileServer.nbTomtomOrbis;
+    Future<void> checkOrbis(String id) async {
       expect(await RegionalOffline.supportStatus(),
           RegionalOfflineSupportStatus.supported);
+      final styles = await NextBillion.predefinedStyles();
+      expect(styles, isNotEmpty);
+      expect(styles!.any((style) => style.url.startsWith('orbis://')), isTrue);
+      final installed = await RegionalOffline.listInstalledRegions();
+      expect(installed.every((region) => region.dataSourceId == 0), isTrue);
       results.add({'id': id, 'status': 'pass'});
       // ignore: avoid_print
       print('NB_DEVICE_CASE ${jsonEncode(results.last)}');
     }
 
-    await NextBillion.initNextBillionWithTileServer(
-        MapsDemo.accessKey, WellKnownTileServer.nbTomtom);
+    await NextBillion.initNextBillionWithTileServer(MapsDemo.accessKey, tomtom);
     final configuring = RegionalOffline.configure();
-    await expectGuard(
-        'ORBIS-PENDING-CONFIGURATION',
-        NextBillion.switchWellKnownTileServer(
-            WellKnownTileServer.nbTomtomOrbis));
+    expect(await NextBillion.switchWellKnownTileServer(orbis), isTrue);
     await configuring;
+    await checkOrbis('ORBIS-PENDING-CONFIGURATION');
 
-    await expectGuard(
-        'ORBIS-GLOBAL-SWITCH',
-        NextBillion.switchWellKnownTileServer(
-            WellKnownTileServer.nbTomtomOrbis));
-    await expectGuard(
-        'ORBIS-REINITIALIZATION',
-        NextBillion.initNextBillionWithTileServer(
-            MapsDemo.accessKey, WellKnownTileServer.nbTomtomOrbis));
+    expect(await NextBillion.switchWellKnownTileServer(tomtom), isTrue);
+    expect(await NextBillion.switchWellKnownTileServer(orbis), isTrue);
+    await checkOrbis('INIT-004');
+    expect(await NextBillion.switchWellKnownTileServer(tomtom), isTrue);
+    await NextBillion.initNextBillionWithTileServer(MapsDemo.accessKey, orbis);
+    await checkOrbis('INIT-005');
 
+    expect(await NextBillion.switchWellKnownTileServer(tomtom), isTrue);
     NextbillionMapController? map;
     var styleLoaded = false;
     try {
@@ -72,11 +71,23 @@ void main() {
       }
       expect(map, isNotNull);
       expect(styleLoaded, isTrue);
-      await expectGuard('ORBIS-CONTROLLER-SWITCH',
-          map!.switchTileServer(WellKnownTileServer.nbTomtomOrbis));
+      expect(await map!.switchTileServer(orbis), isTrue);
       await Future<void>.delayed(const Duration(seconds: 1));
-      expect(await RegionalOffline.supportStatus(),
-          RegionalOfflineSupportStatus.supported);
+      await checkOrbis('ORBIS-CONTROLLER-SWITCH');
+
+      final page = await RegionalOffline.beginDownloadPage();
+      expect(await RegionalOffline.shutdown(), isTrue);
+      await RegionalOffline.endDownloadPage(page);
+      await expectLater(
+          RegionalOffline.listInstalledRegions(),
+          throwsA(isA<PlatformException>()
+              .having((error) => error.code, 'code', 'NOT_INITIALIZED')));
+      expect(await RegionalOffline.shutdown(), isTrue);
+      await RegionalOffline.configure(
+          mapsBaseUrl: 'https://example.invalid/maps');
+      expect(await RegionalOffline.shutdown(), isTrue);
+      await RegionalOffline.configure();
+      await checkOrbis('ORBIS-RECONFIGURE');
       binding.reportData!['completed'] = true;
     } finally {
       await tester.pumpWidget(const SizedBox());

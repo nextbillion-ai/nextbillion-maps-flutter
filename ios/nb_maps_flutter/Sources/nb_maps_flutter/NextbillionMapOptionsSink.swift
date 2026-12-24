@@ -17,6 +17,4 @@ protocol NextbillionMapOptionsSink {
     func setLogoViewMargins(xValue: Double, yValue: Double)
     func setCompassViewPosition(position: NGLOrnamentPosition)
     func setCompassViewMargins(xValue: Double, yValue: Double)
-    func setAttributionButtonMargins(xValue: Double, yValue: Double)
-    func setAttributionButtonPosition(position: NGLOrnamentPosition)
 }

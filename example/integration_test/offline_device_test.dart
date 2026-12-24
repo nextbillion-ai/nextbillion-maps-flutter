@@ -192,27 +192,8 @@ void main() {
                 mapsBaseUrl: 'https://example.invalid/maps'),
             'CONFIGURATION_FAILED'));
     if (Platform.isAndroid) {
-      await check(['INIT-004'], () async {
-        await expectCode(
-            NextBillion.switchWellKnownTileServer(
-                WellKnownTileServer.nbTomtomOrbis),
-            'SDK_UPDATE_REQUIRED');
-        expect(await RegionalOffline.supportStatus(),
-            RegionalOfflineSupportStatus.supported);
-      },
-          evidence:
-              'Orbis rejected before mutation to prevent the published native tile-sync crash');
-      await check(['INIT-005'], () async {
-        await expectCode(
-            NextBillion.initNextBillionWithTileServer(
-                MapsDemo.accessKey, WellKnownTileServer.nbTomtomOrbis),
-            'SDK_UPDATE_REQUIRED');
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        expect(await RegionalOffline.supportStatus(),
-            RegionalOfflineSupportStatus.supported);
-      },
-          evidence:
-              'Reinitialization is rejected while the active provider and offline runtime remain TomTom');
+      await blocked(['INIT-004', 'INIT-005'],
+          'Run android_orbis_guard_device_test separately to keep this map on TomTom');
     }
     await check(['INIT-013'], () async {
       await NextBillion.setApiKeyHeaderName('X-NB-Test-Key');

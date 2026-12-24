@@ -220,13 +220,11 @@ class NBMap extends StatefulWidget {
   /// Set the layout margins for the Nbmaps Compass
   final Point? compassViewMargins;
 
-  /// Set the position for the Nbmaps Attribution Button
+  /// Android attribution button position. On iOS the button follows the logo.
   final AttributionButtonPosition? attributionButtonPosition;
 
-  /// Set the layout margins for the Nbmaps Attribution Buttons. If you set this
-  /// value, you may also want to set [attributionButtonPosition] to harmonize
-  /// the layout between iOS and Android, since the underlying frameworks have
-  /// different defaults.
+  /// Android attribution button margins. On iOS use [logoViewMargins] to
+  /// move the logo and attribution button together.
   final Point? attributionButtonMargins;
 
   /// Which gestures should be consumed by the map.

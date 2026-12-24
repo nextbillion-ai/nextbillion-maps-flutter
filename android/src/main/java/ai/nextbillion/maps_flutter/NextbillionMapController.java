@@ -1071,7 +1071,7 @@ final class NextbillionMapController
             }
             case "regionalOffline#focusRegion": {
                 if (!RegionalOffline.isInitialized() || !RegionalOffline.isSupported()) {
-                    result.error("NOT_INITIALIZED", "Configure Regional Offline with TomTom first", null);
+                    result.error("NOT_INITIALIZED", "Configure Regional Offline with TomTom or TomTom Orbis first", null);
                     break;
                 }
                 Object rawRegionId = call.argument("regionId");
@@ -1337,7 +1337,6 @@ final class NextbillionMapController
                     result.error("INVALID_ARGUMENT", "Unknown tile server", null);
                     break;
                 }
-                if (!NextBillionMethodHandler.canSelectServer(server, result)) break;
                 // The SDK already reloads each registered preset with its current theme.
                 boolean samePreset = TextUtils.isEmpty(styleStringInitial)
                         && styleType.equals(this.styleType == null ? "bright" : this.styleType);

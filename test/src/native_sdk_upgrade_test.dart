@@ -70,6 +70,69 @@ void main() {
         WellKnownTileServer.nbTomtomOrbis);
   });
 
+  test('both SDKs and legacy bridges report unsupported tile servers',
+      () async {
+    for (final status in ['UNSUPPORTED_TILE_SERVER', 'TOMTOM_REQUIRED']) {
+      respond = (_) async => status;
+      expect(await RegionalOffline.supportStatus(),
+          RegionalOfflineSupportStatus.unsupportedTileServer);
+    }
+    respond = (_) async => 'SUPPORTED';
+    expect(await RegionalOffline.supportStatus(),
+        RegionalOfflineSupportStatus.supported);
+    respond = (_) async => 'NEXTBILLION_NOT_INITIALIZED';
+    expect(await RegionalOffline.supportStatus(),
+        RegionalOfflineSupportStatus.nextbillionNotInitialized);
+  });
+
+  test('queryRegions uses the cache-aware list and local readiness APIs',
+      () async {
+    respond = (call) async => switch (call.method) {
+          'fetchRegionList' => [
+              {'regionId': 12, 'name': 'Cached'}
+            ],
+          'listInstalledRegions' => [
+              {
+                'regionId': 12,
+                'displayName': 'Local',
+                'dataSourceId': 0,
+                'dataSourceLabel': 'Orbis',
+              }
+            ],
+          'offlinePreviewResourceStatus' => {
+              'cachedPreviewStyleNames': ['Light'],
+              'previewStylesReady': true,
+              'displayReady': false,
+              'canBindOfflineMap': true,
+              'readinessIsBundleOnly': false,
+            },
+          _ => throw MissingPluginException(),
+        };
+    final snapshot = await RegionalOffline.queryRegions();
+    expect(snapshot.catalog.single.name, 'Cached');
+    expect(snapshot.installed.single.dataSourceId, 0);
+    expect(snapshot.previewStylesReady, isTrue);
+    expect(snapshot.displayReady, isFalse);
+    expect(snapshot.canBindOfflineMap, isTrue);
+    expect(snapshot.readinessIsBundleOnly, isFalse);
+    expect(() => snapshot.catalog.clear(), throwsUnsupportedError);
+  });
+
+  test('shutdown preserves native refusal, success and platform errors',
+      () async {
+    for (final released in [false, true]) {
+      respond = (_) async => released;
+      expect(await RegionalOffline.shutdown(), released);
+      expect(calls.last.method, 'shutdown');
+    }
+    respond =
+        (_) async => throw PlatformException(code: 'UNSUPPORTED_PLATFORM');
+    await expectLater(
+        RegionalOffline.shutdown(),
+        throwsA(isA<PlatformException>()
+            .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')));
+  });
+
   test('default configuration does not supply a database location', () async {
     await RegionalOffline.configure();
     expect(calls.single.method, 'configure');

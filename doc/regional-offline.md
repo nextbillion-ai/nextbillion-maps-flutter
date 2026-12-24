@@ -1,7 +1,7 @@
 # Flutter Maps integration
 
-This branch uses iOS Maps 2.4.0 through Swift Package Manager (SPM) and
-Android Maps 3.4.2. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
+This branch uses iOS Maps 2.5.0 through Swift Package Manager (SPM) and
+Android Maps 3.5.0. From Flutter plugin **4.0.0-beta.1 onward, iOS supports only SPM**;
 CocoaPods support and both Podspec files have been removed. Flutter 3.41+ is
 required because the package depends on the generated FlutterFramework SPM package
 (full builds are validated with Flutter 3.44). The Flutter iOS host must target
@@ -26,7 +26,7 @@ flutter build ios --simulator --debug
 ```
 
 Flutter registers the plugin's Swift package and the official
-`maps-ios-distribution` package, pinned to **2.4.0**. Run `flutter pub get`
+`maps-ios-distribution` package, pinned to **2.5.0**. Run `flutter pub get`
 after changing dependencies so Flutter regenerates its plugin package metadata
 before building.
 
@@ -38,7 +38,7 @@ Pods workspace references or Pods xcconfig includes. See the
 
 ## Android installation
 
-The plugin resolves `ai.nextbillion:nb-maps-android:3.4.2` from Maven Central.
+The plugin resolves `ai.nextbillion:nb-maps-android:3.5.0` from Maven Central.
 Declare `mavenCentral()` in the Android host's repositories as shown in the
 [example's Gradle configuration](../example/android/build.gradle). Hosts that
 centralize repositories can add it under
@@ -74,13 +74,16 @@ inline JSON. Unsupported JSON is rejected with `UNSUPPORTED_STYLE_JSON`; write
 it to a local file and pass its `file://` URL instead. Android also accepts inline
 JSON styles.
 
-Regional Offline currently requires **TomTom**. MapTiler's reserved data-source
-ID does not imply offline support. Country coverage comes from the returned
-catalog rather than a fixed list in Dart.
+Regional Offline supports **TomTom** and **TomTom Orbis**. MapTiler returns
+`RegionalOfflineSupportStatus.unsupportedTileServer`. The old
+`tomtomRequired` constant remains an alias. TomTom (local data source 1) and
+Orbis (0) keep separate catalogs, packages and Preview resources. Use the
+active provider's installed records. Orbis supports bright and night offline.
+Satellite needs a network connection.
 
-On Android the Flutter bridge returns `SDK_UPDATE_REQUIRED` when an app selects
-Orbis while Regional Offline configuration is pending or complete. Select Orbis
-before configuring Regional Offline.
+Android supports switching to Orbis after configuration. Reload the catalog
+and installed records after switching. If a list or download request fails with
+`CANCELLED` during the switch, select the region again from the new catalog.
 
 ## Regional package API
 
@@ -115,10 +118,11 @@ absence of resource contention inside the SDK.
 
 ### Country catalogs
 
-With `RegionalOffline.configure()`, the SDK discovers the data release and
-shared style resource version from the CDN's `latest.json`. iOS keeps the
-selected release for the running process. Android checks for updates when
-requesting the catalog and preserves the source of enqueued downloads.
+With `RegionalOffline.configure()`, both SDKs refresh the active provider's
+release metadata before catalog requests. TomTom uses `navigation/latest.json`
+and Orbis uses `navigation/orbis/latest.json`. The SDK handles the release
+format, CDN paths and local provider IDs. A previously fetched catalog can
+be served from cache when offline. A first request may still need the network.
 
 Automatic mode defaults to the United States catalog. Pass a full English
 country name for another catalog and use its returned region IDs for detail
@@ -137,7 +141,6 @@ await NextBillion.initNextBillionWithTileServer(
 );
 await RegionalOffline.configure();
 // Optional: configure(mapsBaseUrl: 'https://your-cdn.example/maps').
-// A different CDN after initialization requires restarting the app.
 
 final regions = await RegionalOffline.fetchRegionList(country: 'Australia');
 final installed = await RegionalOffline.listInstalledRegions();
@@ -150,11 +153,29 @@ await RegionalOffline.downloadRegion(regions.first.regionId);
 Byte counts and source timestamps are integers. The plugin returns timestamps
 in the units supplied by the SDK.
 
-`queryRegions()` combines the online catalog, installed records and readiness.
+`queryRegions()` combines `fetchRegionList()`, `listInstalledRegions()` and
+`offlinePreviewResourceStatus()`. Keep the provider fixed during the query.
 `loadOfflineDetail(regionId)` only reads local detail and can return null fields.
 `hasInstalledRegions()` and `offlinePreviewResourceStatus()` are available for
 local checks. `controller.focusPreviewRegion(regionId)` focuses a particular map
 on installed tile coverage, returning false when usable coverage is unavailable.
+
+### Changing a custom CDN
+
+An explicit `mapsBaseUrl` remains fixed across provider changes. Android can
+release its manager and configure a different CDN in the same process.
+
+```dart
+if (await RegionalOffline.shutdown()) {
+  await RegionalOffline.configure(mapsBaseUrl: newMapsBaseUrl);
+}
+```
+
+Shutdown returns false when a download is pending, active or queued. Pause or
+cancel active tasks before retrying. A successful shutdown ends the download
+page and preserves installed packages. Open a new page after configuration.
+On iOS, `shutdown()` returns a platform error with code `UNSUPPORTED_PLATFORM`.
+Changing a custom CDN on iOS requires an app restart.
 
 ### Page sessions and events
 
@@ -235,7 +256,7 @@ or becomes transparent. Updates preserve the existing source and layer.
 
 ## Legacy compatibility and authentication
 
-Android Maps 3.4.2 keeps Google Play Services Location optional. The
+Android Maps 3.5.0 keeps Google Play Services Location optional. The
 SDK includes consumer R8 rules for its optional task callback types, and
 hosts without Google location continue to use the SDK's Android location fallback.
 

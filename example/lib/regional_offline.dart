@@ -154,7 +154,7 @@ class _RegionalOfflineDemoState extends State<_RegionalOfflineDemo> {
             const Padding(
                 padding: EdgeInsets.all(12),
                 child: Text(
-                    'Select TomTom on the home screen before opening this example.')),
+                    'Select TomTom or TomTom Orbis on the home screen before opening this example.')),
           if (_error != null)
             Padding(
                 padding: const EdgeInsets.all(8),
