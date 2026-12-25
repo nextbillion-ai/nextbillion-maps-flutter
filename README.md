@@ -31,7 +31,7 @@ This example replays preset coordinates; it does not calculate offline routes.
 Add the following dependency to your project pubspec.yaml file to use the NB Maps Flutter Plugin add the dependency to the pubspec.yaml:
 ```
 dependencies:
-  nb_maps_flutter: 4.0.3
+  nb_maps_flutter: 4.1.0
 ```
 
 ### iOS: Swift Package Manager (4.0.0-beta.1+)
