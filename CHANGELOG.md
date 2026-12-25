@@ -1,12 +1,13 @@
-## Unreleased
+## v4.1.0
 
-- **Breaking change.** Removed `getTelemetryEnabled()` and `setTelemetryEnabled()` from `NextbillionMapController` and the platform interface. Remove calls to these methods before upgrading.
+- **Breaking change.** Remove `getTelemetryEnabled()` and `setTelemetryEnabled()` from `NextbillionMapController` and the platform interface. If your app calls either method, remove those calls before upgrading.
 - Upgrade Android Maps to 3.5.0 from Maven Central and iOS Maps to 2.5.0 via Swift Package Manager.
-- Support Regional Offline for TomTom Orbis and allow Android to switch to Orbis after configuration. MapTiler remains online-only.
-- Use `RegionalOfflineSupportStatus.unsupportedTileServer` for unsupported providers. The previous `tomtomRequired` constant remains a deprecated alias.
-- Use the cache-aware catalog API for `RegionalOffline.queryRegions()` on both platforms.
-- Expose Android `RegionalOffline.shutdown()` for changing the configured CDN. iOS reports `UNSUPPORTED_PLATFORM`.
-- Follow the iOS SDK's logo placement for attribution and show the button when an attribution callback is provided.
+- Add Regional Offline downloads and offline rendering for TomTom Orbis on Android and iOS. The example app uses Malta for Orbis downloads and route playback. MapTiler remains online-only.
+- Allow Android apps to switch to Orbis during or after Regional Offline configuration.
+- Use the cached catalog in `RegionalOffline.queryRegions()` when the network request fails and a cached copy is available. Keep the tile server unchanged until the query completes.
+- Add `RegionalOffline.shutdown()` on Android so apps can change the CDN without restarting. On iOS, calling this method returns `UNSUPPORTED_PLATFORM`.
+- Use `RegionalOfflineSupportStatus.unsupportedTileServer` for unsupported providers. The previous `tomtomRequired` name remains available as a deprecated alias.
+- On iOS, position the attribution button with the logo and show it when `onAttributionClick` is set. Use `logoViewMargins` to move both together.
 
 ## v4.0.3
 
