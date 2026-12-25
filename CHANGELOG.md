@@ -1,5 +1,6 @@
 ## Unreleased
 
+- **Breaking change.** Removed `getTelemetryEnabled()` and `setTelemetryEnabled()` from `NextbillionMapController` and the platform interface. Remove calls to these methods before upgrading.
 - Upgrade Android Maps to 3.5.0 from Maven Central and iOS Maps to 2.5.0 via Swift Package Manager.
 - Support Regional Offline for TomTom Orbis and allow Android to switch to Orbis after configuration. MapTiler remains online-only.
 - Use `RegionalOfflineSupportStatus.unsupportedTileServer` for unsupported providers. The previous `tomtomRequired` constant remains a deprecated alias.

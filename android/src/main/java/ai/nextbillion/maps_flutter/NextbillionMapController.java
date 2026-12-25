@@ -992,16 +992,6 @@ final class NextbillionMapController
                 result.success(reply);
                 break;
             }
-            case "map#setTelemetryEnabled": {
-                result.success(null);
-                break;
-            }
-            case "map#getTelemetryEnabled": {
-//          final TelemetryEnabler.State telemetryState =
-//              TelemetryEnabler.retrieveTelemetryStateFromPreferences();
-//          result.success(telemetryState == TelemetryEnabler.State.ENABLED);
-                break;
-            }
             case "map#invalidateAmbientCache": {
                 OfflineManager fileSource = OfflineManager.getInstance(context);
 

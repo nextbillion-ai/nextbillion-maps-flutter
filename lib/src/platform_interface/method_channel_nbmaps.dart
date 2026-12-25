@@ -355,26 +355,6 @@ class MethodChannelNbMapsGl extends NbMapsGlPlatform {
   }
 
   @override
-  Future<void> setTelemetryEnabled(bool enabled) async {
-    await _channel.invokeMethod('map#setTelemetryEnabled', <String, dynamic>{
-      'enabled': enabled,
-    });
-  }
-
-  @override
-  Future<bool> getTelemetryEnabled() async {
-    try {
-      final result = await _channel.invokeMethod('map#getTelemetryEnabled');
-      return result as bool? ?? false;
-    } catch (e) {
-      if (kDebugMode) {
-        print("Error getting telemetry enabled: $e");
-      }
-      return false;
-    }
-  }
-
-  @override
   Future<List<dynamic>> queryRenderedFeatures(
       Point<double> point, List<String> layerIds, List<Object>? filter) async {
     try {
