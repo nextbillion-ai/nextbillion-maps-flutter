@@ -13,14 +13,15 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Owns Flutter subscriptions/page sessions; the SDK retains the download runtime. */
 class RegionalOfflineHandler(messenger: BinaryMessenger, private val application: Application) :
     MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     companion object {
-        private val configuring = AtomicInteger()
-        @JvmStatic fun isConfiguring(): Boolean = configuring.get() > 0
+        // One native manager is shared across Flutter engines.
+        private val configurationLock = Mutex()
     }
     private val methods = MethodChannel(messenger, "plugins.flutter.io/nb_maps_flutter/regional_offline")
     private val events = EventChannel(messenger, "plugins.flutter.io/nb_maps_flutter/regional_offline/events")
@@ -60,22 +61,30 @@ class RegionalOfflineHandler(messenger: BinaryMessenger, private val application
                         if (pageId == call.argument<String>("pageId")) { closePageOwner(); pageId = null }
                         null
                     }
+                    "shutdown" -> configurationLock.withLock {
+                        // The SDK keeps listeners and refuses shutdown during active downloads.
+                        val released = RegionalOffline.shutdown()
+                        if (released) {
+                            pageOwner?.close()
+                            pageOwner = null
+                            pageId = null
+                            emit("downloadProgress", emptyList<Any>())
+                        }
+                        released
+                    }
                     "configure" -> {
                         requireSupported()
                         val url = call.argument<String>("mapsBaseUrl")
                         // SDK initialization is thread-safe. Keep session setup and any
                         // cold storage work off the map/platform-view thread.
-                        configuring.incrementAndGet()
-                        val initialized = try {
+                        val initialized = configurationLock.withLock {
                             withContext(Dispatchers.IO) {
                                 if (url == null) RegionalOffline.initialize(application)
                                 else RegionalOffline.initialize(application, url)
                             }
-                        } finally {
-                            configuring.decrementAndGet()
                         }
                         if (!initialized) throw BridgeFailure("CONFIGURATION_FAILED",
-                            "Regional Offline could not be initialized. A different CDN requires app restart.")
+                            "Regional Offline could not be initialized. Call shutdown before changing the CDN.")
                         attachListeners()
                         null
                     }
@@ -87,12 +96,6 @@ class RegionalOfflineHandler(messenger: BinaryMessenger, private val application
                                 val items = if (country.isEmpty()) RegionalOffline.fetchRegionList().getOrThrow()
                                     else RegionalOffline.fetchRegionList(country).getOrThrow()
                                 items.map(::catalogMap)
-                            }
-                            "queryRegions" -> RegionalOffline.queryRegions().getOrThrow().let {
-                                mapOf("catalog" to it.catalog.map(::catalogMap),
-                                    "installed" to it.installed.map(::installedMap),
-                                    "previewStylesReady" to it.previewStylesReady, "displayReady" to it.displayReady,
-                                    "canBindOfflineMap" to it.canBindOfflineMap, "readinessIsBundleOnly" to false)
                             }
                             "fetchRegionDetail" -> detailResultMap(RegionalOffline.fetchRegionDetail(regionId(call)).getOrThrow())
                             "loadOfflineDetail" -> withContext(Dispatchers.IO) {
@@ -203,7 +206,7 @@ class RegionalOfflineHandler(messenger: BinaryMessenger, private val application
 
     private fun requireSupported() {
         if (!Nextbillion.hasInstance()) throw BridgeFailure("NOT_INITIALIZED", "Initialize NextBillion first")
-        if (!RegionalOffline.isSupported()) throw BridgeFailure("UNSUPPORTED_TILE_SERVER", "Regional Offline requires TomTom")
+        if (!RegionalOffline.isSupported()) throw BridgeFailure("UNSUPPORTED_TILE_SERVER", "Regional Offline requires TomTom or TomTom Orbis")
     }
 
     private fun requireConfigured() {

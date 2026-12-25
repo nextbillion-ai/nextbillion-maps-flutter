@@ -82,9 +82,9 @@ void main() {
       // Provider selection happens once, before any MapView is constructed.
       await NextBillion.initNextBillionWithTileServer(
           MapsDemo.accessKey, server);
-      final expectedSupport = server == WellKnownTileServer.nbTomtom
+      final expectedSupport = server != WellKnownTileServer.nbMapTiler
           ? RegionalOfflineSupportStatus.supported
-          : RegionalOfflineSupportStatus.tomtomRequired;
+          : RegionalOfflineSupportStatus.unsupportedTileServer;
       expect(await RegionalOffline.supportStatus(), expectedSupport);
       await tester.pumpWidget(MaterialApp(
           home: OfflineNavigationView(
@@ -260,11 +260,19 @@ void main() {
           'sameControllerAfterWidgetUpdate': true,
         });
       }
-      if (server == WellKnownTileServer.nbTomtom) {
+      if (server != WellKnownTileServer.nbMapTiler) {
         await state.configureOffline();
         expect(state.configured, isTrue);
         await waitFor(() => state.routeReady);
         final installed = await RegionalOffline.listInstalledRegions();
+        final sourceId = server == WellKnownTileServer.nbTomtomOrbis ? 0 : 1;
+        expect(installed.every((region) => region.dataSourceId == sourceId), isTrue);
+        if (Platform.isIOS) {
+          await expectLater(
+              RegionalOffline.shutdown(),
+              throwsA(isA<PlatformException>()
+                  .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')));
+        }
         const preserved = int.fromEnvironment('PRESERVE_REGION_ID');
         if (preserved > 0) {
           expect(installed.any((r) => r.regionId == preserved && r.allTarsOk),

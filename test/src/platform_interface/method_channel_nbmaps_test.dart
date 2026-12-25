@@ -177,32 +177,6 @@ void main() {
     verify(channel.invokeMethod('map#setMapLanguage', args)).called(1);
   });
 
-  test('setTelemetryEnabled', () async {
-    const enabled = true;
-
-    when(channel.invokeMethod<void>('map#setTelemetryEnabled', any))
-        .thenAnswer((_) async {});
-
-    await nbMapsGlChannel.setTelemetryEnabled(enabled);
-
-    const args = <String, dynamic>{
-      'enabled': enabled,
-    };
-
-    verify(channel.invokeMethod('map#setTelemetryEnabled', args)).called(1);
-  });
-
-  test('getTelemetryEnabled', () async {
-    const enabled = true;
-
-    when(channel.invokeMethod<bool>('map#getTelemetryEnabled'))
-        .thenAnswer((_) async => enabled);
-
-    final result = await nbMapsGlChannel.getTelemetryEnabled();
-
-    expect(result, equals(enabled));
-  });
-
   test('queryRenderedFeatures', () async {
     const point = Point<double>(10.0, 10.0);
     const layerIds = <String>['layerId'];

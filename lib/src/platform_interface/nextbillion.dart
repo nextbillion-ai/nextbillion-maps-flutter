@@ -23,7 +23,8 @@ class NextBillion {
   /// Initializes the account with [accessKey] and selects the tile [server].
   ///
   /// Await this before constructing any map views in this process. Use
-  /// [WellKnownTileServer.nbTomtom] when integrating [RegionalOffline]. Keep
+  /// [WellKnownTileServer.nbTomtom] or [WellKnownTileServer.nbTomtomOrbis]
+  /// when integrating [RegionalOffline]. Keep
   /// the provider fixed while maps are active; use the controller's
   /// `setStyleType` for themes. This call does not configure offline management
   /// or download map data; call [RegionalOffline.configure] separately.

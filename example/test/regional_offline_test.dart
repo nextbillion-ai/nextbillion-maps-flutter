@@ -86,6 +86,19 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('Orbis opens the Malta catalog and camera', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+        home: RegionalOfflinePage(
+            tileServer: WellKnownTileServer.nbTomtomOrbis)));
+    await tester.pumpAndSettle();
+    final request =
+        calls.singleWhere((call) => call.method == 'fetchRegionList');
+    expect(request.arguments, {'country': 'Malta'});
+    expect(
+        tester.widget<NBMap>(find.byType(NBMap)).initialCameraPosition.target,
+        const LatLng(35.8989, 14.5146));
+  });
+
   testWidgets('offline initialization can remain pending while map loads',
       (tester) async {
     final configured = Completer<dynamic>();

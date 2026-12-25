@@ -910,28 +910,6 @@ class NextbillionMapController extends ChangeNotifier {
     return await _nbMapsGlPlatform.setMapLanguage(language);
   }
 
-  /// Enables or disables the collection of anonymized telemetry data.
-  ///
-  /// The returned [Future] completes after the change has been made on the
-  /// platform side.
-  Future<void> setTelemetryEnabled(bool enabled) async {
-    if (_disposed) {
-      return;
-    }
-    return await _nbMapsGlPlatform.setTelemetryEnabled(enabled);
-  }
-
-  /// Retrieves whether collection of anonymized telemetry data is enabled.
-  ///
-  /// The returned [Future] completes after the query has been made on the
-  /// platform side.
-  Future<bool> getTelemetryEnabled() async {
-    if (_disposed) {
-      return false;
-    }
-    return await _nbMapsGlPlatform.getTelemetryEnabled();
-  }
-
   /// Adds a symbol to the map, configured using the specified custom [options].
   ///
   /// Change listeners are notified once the symbol has been added on the

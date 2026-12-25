@@ -95,7 +95,7 @@ void main() {
           await RegionalOffline.supportStatus(),
           server == tomtom
               ? RegionalOfflineSupportStatus.supported
-              : RegionalOfflineSupportStatus.tomtomRequired);
+              : RegionalOfflineSupportStatus.unsupportedTileServer);
     }
     await reload('night', () => map.setStyleType(NBMapStyleType.night));
     await reload('bright', () => map.setStyleType(NBMapStyleType.bright));

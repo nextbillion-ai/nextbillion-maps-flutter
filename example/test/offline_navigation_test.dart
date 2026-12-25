@@ -116,6 +116,32 @@ void main() {
     expect((calls[download].arguments as Map)['regionId'], 15961);
   });
 
+  testWidgets('Orbis playback uses the current Malta region ID',
+      (tester) async {
+    final fallback = respond;
+    int? submitted;
+    respond = (call) async {
+      if (call.method == 'fetchRegionList') {
+        expect(call.arguments, {'country': 'Malta'});
+        return [
+          {'regionId': 456, 'name': 'Malta', 'adminL0': 'Malta'}
+        ];
+      }
+      if (call.method == 'downloadRegion') {
+        submitted = (call.arguments as Map)['regionId'] as int;
+      }
+      return fallback(call);
+    };
+    await tester.pumpWidget(const MaterialApp(
+        home: OfflineNavigationPage(
+            tileServer: WellKnownTileServer.nbTomtomOrbis)));
+    await tester.pumpAndSettle();
+    expect(find.text('Download Hyderabad'), findsNothing);
+    await tester.tap(find.text('Download Malta'));
+    await tester.pumpAndSettle();
+    expect(submitted, 456);
+  });
+
   testWidgets('closing playback page releases its periodic timer',
       (tester) async {
     final key = GlobalKey<OfflineNavigationState>();

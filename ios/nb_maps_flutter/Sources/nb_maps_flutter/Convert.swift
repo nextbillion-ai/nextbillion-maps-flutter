@@ -75,16 +75,6 @@ class Convert {
         if let compassViewMargins = options["compassViewMargins"] as? [Double] {
             delegate.setCompassViewMargins(xValue: compassViewMargins[0], yValue: compassViewMargins[1])
         }
-        if let attributionButtonMargins = options["attributionButtonMargins"] as? [Double] {
-            delegate.setAttributionButtonMargins(
-                xValue: attributionButtonMargins[0],
-                yValue: attributionButtonMargins[1]
-            )
-        }
-        if let attributionButtonPosition = options["attributionButtonPosition"] as? UInt,
-           let position = NGLOrnamentPosition(rawValue: attributionButtonPosition) {
-            delegate.setAttributionButtonPosition(position: position)
-        }
     }
 
     class func parseCameraUpdate(cameraUpdate: [Any], mapView: NGLMapView) -> NGLMapCamera? {

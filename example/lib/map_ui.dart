@@ -50,7 +50,6 @@ class MapUiBodyState extends State<MapUiBody> {
   bool _tiltGesturesEnabled = true;
   bool _zoomGesturesEnabled = true;
   bool _myLocationEnabled = true;
-  bool _telemetryEnabled = true;
   MyLocationTrackingMode _myLocationTrackingMode = MyLocationTrackingMode.none;
   List<Object>? _featureQueryFilter;
   Fill? _selectedFill;
@@ -245,18 +244,6 @@ class MapUiBodyState extends State<MapUiBody> {
     );
   }
 
-  Widget _telemetryToggler() {
-    return TextButton(
-      child: Text('${_telemetryEnabled ? 'disable' : 'enable'} telemetry'),
-      onPressed: () {
-        setState(() {
-          _telemetryEnabled = !_telemetryEnabled;
-        });
-        mapController?.setTelemetryEnabled(_telemetryEnabled);
-      },
-    );
-  }
-
   Widget _visibleRegionGetter() {
     return Builder(
       builder: (context) {
@@ -416,7 +403,6 @@ class MapUiBodyState extends State<MapUiBody> {
           _tiltToggler(),
           _zoomToggler(),
           _myLocationToggler(),
-          _telemetryToggler(),
           _visibleRegionGetter(),
         ],
       );
@@ -441,12 +427,10 @@ class MapUiBodyState extends State<MapUiBody> {
   }
 
   void onMapCreated(NextbillionMapController controller) {
+    if (!mounted) return;
+    mapController?.removeListener(_onMapChanged);
     mapController = controller;
     controller.addListener(_onMapChanged);
-    _extractMapInfo();
-
-    controller.getTelemetryEnabled().then((isEnabled) => setState(() {
-          _telemetryEnabled = isEnabled;
-        }));
+    _onMapChanged();
   }
 }

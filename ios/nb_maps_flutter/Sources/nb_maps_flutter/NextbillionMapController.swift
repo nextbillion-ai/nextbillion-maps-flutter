@@ -264,14 +264,6 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
             }
             reply["features"] = featuresJson as NSObject
             result(reply)
-        case "map#setTelemetryEnabled":
-            guard let arguments = methodCall.arguments as? [String: Any] else { invalidArguments(result); return }
-            let telemetryEnabled = arguments["enabled"] as? Bool
-            UserDefaults.standard.set(telemetryEnabled, forKey: "NGLNbMapsMetricsEnabled")
-            result(nil)
-        case "map#getTelemetryEnabled":
-            let telemetryEnabled = UserDefaults.standard.bool(forKey: "NGLNbMapsMetricsEnabled")
-            result(telemetryEnabled)
         case "map#getVisibleRegion":
             var reply = [String: NSObject]()
             let visibleRegion = mapView.visibleCoordinateBounds
@@ -381,7 +373,7 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
             }
         case "regionalOffline#focusRegion":
             guard RegionalOfflineHandler.isConfigured, NGLRegionalOffline.isOfflineMapSupportedForCurrentTileServer() else {
-                result(FlutterError(code: "NOT_INITIALIZED", message: "Configure Regional Offline with TomTom first", details: nil)); return
+                result(FlutterError(code: "NOT_INITIALIZED", message: "Configure Regional Offline with TomTom or TomTom Orbis first", details: nil)); return
             }
             guard let args = methodCall.arguments as? [String: Any],
                   let id = RegionalOfflineHandler.validRegionId(args["regionId"]) else {
@@ -1172,6 +1164,7 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
      * Called if the application supplies an onAttributionClick handler.
      */
     func setupAttribution(_ mapView: NGLMapView) {
+        mapView.attributionButton.isHidden = false
         mapView.attributionButton.removeTarget(
             mapView,
             action: #selector(mapView.showAttribution),
@@ -1865,13 +1858,5 @@ class NextbillionMapController: NSObject, FlutterPlatformView, NGLMapViewDelegat
 
     func setCompassViewMargins(xValue: Double, yValue: Double) {
         mapView.compassViewMargins = CGPoint(x: xValue, y: yValue)
-    }
-
-    func setAttributionButtonMargins(xValue: Double, yValue: Double) {
-        mapView.attributionButtonMargins = CGPoint(x: xValue, y: yValue)
-    }
-
-    func setAttributionButtonPosition(position: NGLOrnamentPosition) {
-        mapView.attributionButtonPosition = position
     }
 }

@@ -1,3 +1,13 @@
+## Unreleased
+
+- **Breaking change.** Removed `getTelemetryEnabled()` and `setTelemetryEnabled()` from `NextbillionMapController` and the platform interface. Remove calls to these methods before upgrading.
+- Upgrade Android Maps to 3.5.0 from Maven Central and iOS Maps to 2.5.0 via Swift Package Manager.
+- Support Regional Offline for TomTom Orbis and allow Android to switch to Orbis after configuration. MapTiler remains online-only.
+- Use `RegionalOfflineSupportStatus.unsupportedTileServer` for unsupported providers. The previous `tomtomRequired` constant remains a deprecated alias.
+- Use the cache-aware catalog API for `RegionalOffline.queryRegions()` on both platforms.
+- Expose Android `RegionalOffline.shutdown()` for changing the configured CDN. iOS reports `UNSUPPORTED_PLATFORM`.
+- Follow the iOS SDK's logo placement for attribution and show the button when an attribution callback is provided.
+
 ## v4.0.3
 
 - Fix an Android crash that could occur when removing a map while Flutter was resizing it. Maps that use a `SurfaceView` now fall back to hybrid composition by default.

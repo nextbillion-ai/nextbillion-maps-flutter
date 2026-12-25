@@ -59,7 +59,11 @@ final class RegionalOfflineHandler: NSObject, FlutterPlugin, FlutterStreamHandle
         let args = call.arguments as? [String: Any] ?? [:]
         if call.method == "supportStatus" {
             result(Self.hasAccount ? (NGLRegionalOffline.isOfflineMapSupportedForCurrentTileServer()
-                ? "SUPPORTED" : "TOMTOM_REQUIRED") : "NEXTBILLION_NOT_INITIALIZED")
+                ? "SUPPORTED" : "UNSUPPORTED_TILE_SERVER") : "NEXTBILLION_NOT_INITIALIZED")
+            return
+        }
+        if call.method == "shutdown" {
+            result(FlutterError(code: "UNSUPPORTED_PLATFORM", message: "Regional Offline shutdown is Android-only", details: nil))
             return
         }
         // Closing a page must still work after switching to an unsupported server.
@@ -73,7 +77,7 @@ final class RegionalOfflineHandler: NSObject, FlutterPlugin, FlutterStreamHandle
             return
         }
         guard NGLRegionalOffline.isOfflineMapSupportedForCurrentTileServer() else {
-            result(FlutterError(code: "UNSUPPORTED_TILE_SERVER", message: "Regional Offline requires TomTom", details: nil))
+            result(FlutterError(code: "UNSUPPORTED_TILE_SERVER", message: "Regional Offline requires TomTom or TomTom Orbis", details: nil))
             return
         }
         if call.method == "configure" {
@@ -111,15 +115,6 @@ final class RegionalOfflineHandler: NSObject, FlutterPlugin, FlutterStreamHandle
                 NGLRegionalOffline.fetchRegionList(country: country, completionHandler: completion)
             } else {
                 NGLRegionalOffline.fetchRegionList(completionHandler: completion)
-            }
-        case "queryRegions":
-            NGLRegionalOffline.queryRegions { snapshot, error in
-                if let error = error { result(Self.flutterError(error)); return }
-                guard let snapshot = snapshot else { result(FlutterError(code: "INVALID_RESPONSE", message: "Missing snapshot", details: nil)); return }
-                result(["catalog": snapshot.catalog.map(Self.catalogMap),
-                        "installed": snapshot.installed.map(Self.installedMap),
-                        "previewStylesReady": snapshot.ambientReady, "displayReady": snapshot.glyphsReady,
-                        "canBindOfflineMap": snapshot.stylesReady, "readinessIsBundleOnly": true])
             }
         case "listInstalledRegions":
             Self.readStorage(result) { NGLRegionalOffline.listInstalledRegions().map(Self.installedMap) }

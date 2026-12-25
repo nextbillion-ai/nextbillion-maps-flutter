@@ -17,8 +17,12 @@ enum RegionalOfflineSupportStatus {
   /// Initialize [NextBillion] before configuring regional offline management.
   nextbillionNotInitialized,
 
-  /// Select [WellKnownTileServer.nbTomtom] before creating maps.
-  tomtomRequired
+  /// Select TomTom or TomTom Orbis to use Regional Offline.
+  unsupportedTileServer;
+
+  /// Compatibility alias for applications built before Orbis offline support.
+  @Deprecated('Use unsupportedTileServer instead.')
+  static const tomtomRequired = unsupportedTileServer;
 }
 
 /// Commands accepted by [RegionalOffline.controlDownload].
@@ -150,7 +154,7 @@ class RegionalOfflineInstalledRegion {
   /// custom style, or camera position is covered by the installed data.
   final bool allTarsOk;
 
-  /// Native data-source identifier; this is not the region ID.
+  /// Local provider ID (0 for Orbis, 1 for TomTom), independent of the region ID.
   final int dataSourceId;
 
   /// Native display label for the data source.
@@ -293,7 +297,7 @@ class RegionalOfflineRegionDetailResult {
 /// Combined catalog, installed-region, and Preview-readiness snapshot.
 @immutable
 class RegionalOfflineRegionSnapshot {
-  /// Online catalog returned by the query.
+  /// Online or cached catalog returned by the query.
   final List<RegionalOfflineCatalogItem> catalog;
 
   /// Local installation records, which may include incomplete regions.

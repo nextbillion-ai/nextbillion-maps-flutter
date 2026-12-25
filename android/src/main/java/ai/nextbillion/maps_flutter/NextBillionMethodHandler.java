@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 
 import ai.nextbillion.maps.Nextbillion;
-import ai.nextbillion.maps.regionaloffline.release.client.RegionalOffline;
 import ai.nextbillion.maps.style.NGLWellKnownTileServer;
 import ai.nextbillion.maps.util.DefaultStyle;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
@@ -47,7 +46,6 @@ public class NextBillionMethodHandler implements MethodChannel.MethodCallHandler
                 String serverName = call.argument("server");
                 if (serverName != null) {
                     NGLWellKnownTileServer wellKnownTileServer = NGLWellKnownTileServer.valueOf(serverName);
-                    if (!canSelectServer(wellKnownTileServer, result)) break;
                     boolean serverChanged = Nextbillion.hasInstance() &&
                         Nextbillion.getWellKnownTileServer() != wellKnownTileServer;
                     Nextbillion.getInstance(context, token, wellKnownTileServer);
@@ -129,7 +127,6 @@ public class NextBillionMethodHandler implements MethodChannel.MethodCallHandler
                 String name = call.argument("server");
                 if (name != null) {
                     NGLWellKnownTileServer wellKnownTileServer = NGLWellKnownTileServer.valueOf(name);
-                    if (!canSelectServer(wellKnownTileServer, result)) break;
                     Nextbillion.setWellKnownTileServer(wellKnownTileServer);
                     Log.e("Styles","wellKnownTileServer : " + wellKnownTileServer);
                     result.success(true);
@@ -145,18 +142,5 @@ public class NextBillionMethodHandler implements MethodChannel.MethodCallHandler
         } catch (RuntimeException error) {
             result.error("NEXTBILLION_ERROR", error.getMessage(), null);
         }
-    }
-
-    // The SDK reads the active data source in queued tile-sync callbacks.
-    // Keep the provider stable while Regional Offline is configured or configuring.
-    static boolean canSelectServer(NGLWellKnownTileServer server, MethodChannel.Result result) {
-        if (server == NGLWellKnownTileServer.NGLTomTomOrbis &&
-            (RegionalOffline.isInitialized() || RegionalOfflineHandler.isConfiguring())) {
-            result.error("SDK_UPDATE_REQUIRED",
-                "Android Maps cannot safely select Orbis during or after Regional Offline initialization. " +
-                "Select Orbis before configuring Regional Offline.", null);
-            return false;
-        }
-        return true;
     }
 }
